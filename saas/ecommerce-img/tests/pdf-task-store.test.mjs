@@ -81,6 +81,66 @@ test('PDF 任务在页面订阅取消后仍会继续并保留结果', async () =
   assert.equal(store.getSnapshot().result.images[0].previewUrl, 'blob:test-2')
 })
 
+test('下一批图片替换当前批，保留文字、页预览和 OCR 图片并释放旧预览', async () => {
+  const revoked = []
+  let nextUrl = 0
+  const store = createPdfTaskStore({
+    createObjectUrl: () => `blob:batch-${++nextUrl}`,
+    revokeObjectUrl: url => revoked.push(url),
+  })
+  const cursor = { pageNumber: 2, operatorIndex: 17, pageImageNumber: 4, seenObjectKeys: ['object:a'] }
+  await store.start(pdfFile, async () => ({
+    pageCount: 3,
+    pages: [{ pageNumber: 1, text: '原文字', previewBlob: new Blob(['page']) }],
+    images: [{ id: 'page-2-image-4', isSmall: false, blob: new Blob(['old']) }],
+    warnings: [],
+    nextImageCursor: cursor,
+    imageBatchNumber: 1,
+  }))
+  await store.startOcr(async () => [{
+    pageNumber: 1,
+    text: '原文字',
+    pageImageBlob: new Blob(['ocr-page']),
+    width: 100,
+    height: 100,
+  }])
+  const oldPreview = store.getSnapshot().result.images[0].previewUrl
+  const pagePreview = store.getSnapshot().result.pages[0].previewUrl
+  const ocrPreview = store.getSnapshot().result.images[1].previewUrl
+  const next = await store.startNextImageBatch(async (_file, options) => {
+    assert.deepEqual(options.cursor, cursor)
+    return { images: [{ id: 'page-2-image-5', isSmall: false, blob: new Blob(['new']) }], nextImageCursor: null }
+  })
+  assert.equal(next.images.length, 1)
+  assert.deepEqual(store.getSnapshot().result.images.map(image => image.id), ['page-2-image-5', 'page-1-ocr-page'])
+  assert.equal(store.getSnapshot().result.pages[0].text, '原文字')
+  assert.equal(store.getSnapshot().result.pages[0].previewUrl, pagePreview)
+  assert.equal(store.getSnapshot().result.imageBatchNumber, 2)
+  assert.deepEqual(store.getSnapshot().selectedIds, ['page-2-image-5', 'page-1-ocr-page'])
+  assert.equal(store.getSnapshot().result.images[1].previewUrl, ocrPreview)
+  assert.deepEqual(revoked, [oldPreview])
+})
+
+test('下一批没有图片或被取消时仍保留当前批', async () => {
+  const store = createPdfTaskStore({ createObjectUrl: () => 'blob:keep', revokeObjectUrl: () => {} })
+  await store.start(pdfFile, async () => ({
+    pageCount: 1,
+    pages: [],
+    images: [{ id: 'old', isSmall: false, blob: new Blob(['old']) }],
+    warnings: [],
+    nextImageCursor: { pageNumber: 1, operatorIndex: 501, pageImageNumber: 500 },
+  }))
+  const pending = store.startNextImageBatch(async (_file, { signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true })
+  }))
+  store.cancel()
+  assert.equal(await pending, null)
+  assert.deepEqual(store.getSnapshot().result.images.map(image => image.id), ['old'])
+  await store.startNextImageBatch(async () => ({ images: [], nextImageCursor: null }))
+  assert.deepEqual(store.getSnapshot().result.images.map(image => image.id), ['old'])
+  assert.equal(store.getSnapshot().result.nextImageCursor, null)
+})
+
 test('PDF 后台任务只有主动取消或重置时才会中止', async () => {
   const revokedUrls = []
   const store = createPdfTaskStore({

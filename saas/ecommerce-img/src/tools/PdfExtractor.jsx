@@ -32,6 +32,7 @@ import {
   MAX_EXTRACTED_IMAGES,
   convertExtractedImage,
   createImagesPptx,
+  extractMorePdfImages,
   parsePdfFile,
 } from './pdfProcessing'
 import { recognizeImageFiles, recognizePdfPages } from './pdfOcr'
@@ -215,6 +216,11 @@ export default function PdfExtractor({ navigate }) {
       trackEvent('pdf_process_success')
       setActiveTab(parsed.images.length ? 'images' : 'text')
     }
+  }, [])
+
+  const handleNextImageBatch = useCallback(async () => {
+    const batch = await pdfTaskStore.startNextImageBatch(extractMorePdfImages)
+    if (batch?.images.length) setActiveTab('images')
   }, [])
 
   const handleImageFiles = useCallback(async (fileList) => {
@@ -729,7 +735,7 @@ export default function PdfExtractor({ navigate }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-xl font-semibold tracking-tight">PDF / 批量图片与文字提取</h2>
-              <p className="mt-1 text-sm leading-6 text-gray-500">PDF 大小和页数、批量图片数量不设固定上限；实际处理规模取决于浏览器可用内存。PDF 最多直接提取 {MAX_EXTRACTED_IMAGES} 张内嵌栅格图片，扫描页可再用本地中英文 OCR 识别。</p>
+              <p className="mt-1 text-sm leading-6 text-gray-500">PDF 大小和页数不设固定上限；内嵌图片每批最多提取 {MAX_EXTRACTED_IMAGES} 张，可继续提取下一批。实际处理规模取决于浏览器可用内存；扫描页可再用本地中英文 OCR 识别。</p>
             </div>
             {file && !busy && (
               <button type="button" onClick={resetResult}
@@ -851,6 +857,17 @@ export default function PdfExtractor({ navigate }) {
               <SummaryCard label={sourceType === 'images' ? '识别到文字' : '含文字页面'} value={textPageCount} />
               <SummaryCard label="已选择图片" value={selectedImages.length} />
             </section>
+
+            {sourceType === 'pdf' && result.nextImageCursor && (
+              <section className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
+                <p className="font-semibold">当前是第 {result.imageBatchNumber || 1} 批图片，每批最多 {MAX_EXTRACTED_IMAGES} 张；后面可能还有图片。</p>
+                <p className="mt-1 text-xs leading-5">请先下载或导出当前批。继续提取后，新一批图片会替换当前批；PDF 文字和页面预览会保留。</p>
+                <button type="button" disabled={busy} onClick={handleNextImageBatch}
+                  className="mt-3 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+                  继续提取第 {(result.imageBatchNumber || 1) + 1} 批图片
+                </button>
+              </section>
+            )}
 
             {result.warnings.length > 0 && (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-700">

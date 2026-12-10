@@ -419,6 +419,81 @@ export const createPdfTaskStore = ({
     }
   }
 
+  const startNextImageBatch = async (extractMorePdfImages) => {
+    if (!snapshot.file || snapshot.sourceType !== 'pdf' || !snapshot.result?.nextImageCursor) {
+      update({ error: '当前没有可继续提取的 PDF 图片', message: '' })
+      return null
+    }
+    if (snapshot.parsing || snapshot.ocrRunning || snapshot.exporting) {
+      update({ error: '请等待当前任务完成后再提取下一批', message: '' })
+      return null
+    }
+    if (typeof extractMorePdfImages !== 'function') {
+      update({ error: 'PDF 图片提取器未正确加载', message: '' })
+      return null
+    }
+    activeRunId += 1
+    const runId = activeRunId
+    const controller = new AbortController()
+    activeController = controller
+    const cursor = snapshot.result.nextImageCursor
+    update({
+      parsing: true,
+      progress: { pageNumber: cursor.pageNumber, pageCount: snapshot.result.pageCount, imageCount: 0, stage: '提取下一批图片' },
+      error: '',
+      message: '正在本地提取下一批图片，当前批图片会保留到新一批完成',
+    })
+    try {
+      const batch = await extractMorePdfImages(snapshot.file, {
+        cursor,
+        signal: controller.signal,
+        onProgress: progress => {
+          if (activeRunId === runId) update({ progress })
+        },
+      })
+      if (activeRunId !== runId) return null
+      if (!batch.images.length) {
+        update({
+          parsing: false,
+          result: { ...snapshot.result, nextImageCursor: null },
+          message: '已检查完毕，没有更多可独立提取的图片；当前批图片已保留',
+        })
+        return batch
+      }
+      const previousImages = snapshot.result.images
+      const retainedOcrImages = previousImages.filter(image => image.isPageImage)
+      previousImages.filter(image => !image.isPageImage).forEach(image => removeObjectUrl(image.previewUrl))
+      const images = batch.images.map(image => ({ ...image, previewUrl: addObjectUrl(image.blob) }))
+      const preferredSelection = images.filter(image => !image.isSmall).map(image => image.id)
+      const retainedSelection = retainedOcrImages.filter(image => snapshot.selectedIds.includes(image.id)).map(image => image.id)
+      const imageBatchNumber = (snapshot.result.imageBatchNumber || 1) + 1
+      update({
+        parsing: false,
+        result: {
+          ...snapshot.result,
+          images: [...images, ...retainedOcrImages],
+          nextImageCursor: batch.nextImageCursor,
+          imageBatchNumber,
+        },
+        selectedIds: [...(preferredSelection.length ? preferredSelection : images.map(image => image.id)), ...retainedSelection],
+        progress: { pageNumber: snapshot.result.pageCount, pageCount: snapshot.result.pageCount, imageCount: images.length, stage: '本批提取完成' },
+        error: '',
+        message: `第 ${imageBatchNumber} 批提取完成：${images.length} 张新图片；上一批图片已从页面移除`,
+      })
+      return batch
+    } catch (error) {
+      if (activeRunId !== runId) return null
+      update({
+        parsing: false,
+        error: error?.name === 'AbortError' ? '' : getPdfTaskErrorMessage(error),
+        message: error?.name === 'AbortError' ? '已取消下一批提取；当前批图片仍保留' : '',
+      })
+      return null
+    } finally {
+      if (activeRunId === runId) activeController = null
+    }
+  }
+
   const startOcr = async (runOcr) => {
     if (!snapshot.file || snapshot.sourceType !== 'pdf' || !snapshot.result) {
       update({ error: '请先完成 PDF 解析', message: '' })
@@ -673,6 +748,7 @@ export const createPdfTaskStore = ({
     start,
     startCompression,
     startConversion,
+    startNextImageBatch,
     startImageOcr,
     startOcr,
     subscribe,
