@@ -9,6 +9,7 @@ import BackgroundTool from './tools/BackgroundTool'
 import MoireMaskEditor from './tools/MoireMaskEditor'
 import HistoryPanel from './tools/HistoryPanel'
 import HistoryButton from './tools/HistoryButton'
+import ToolNavigation from './tools/ToolNavigation.jsx'
 import { runSequentialBatch } from './tools/batchQueue'
 import { getOutputFileName, trackEvent } from './tools/shared'
 import { decodeInputImage, getInputDecodeErrorMessage, isHeicFile } from './tools/heic'
@@ -23,14 +24,6 @@ const QUALITY_PRESETS = [
   { edge: 2560, label: '2K级', desc: '最长边 2560px' },
   { edge: 3840, label: '4K级', desc: '最长边 3840px' },
   { edge: 7680, label: '8K级', desc: '最长边 7680px' },
-]
-
-const TOOL_NAV = [
-  { id: 'upscale', label: '图片放大', path: '/' },
-  { id: 'converter', label: '图片压缩', path: '/format-converter' },
-  { id: 'product-image', label: '商品图规范化', path: '/product-image' },
-  { id: 'pdf', label: 'PDF 提取', path: '/pdf-extractor' },
-  { id: 'contact', label: '反馈联系', path: '/contact' },
 ]
 
 const trackUpscaleFeature = (feature) => trackEvent('feature_click', { tool: 'upscale', feature })
@@ -2636,21 +2629,14 @@ const zipDownloadLockRef = useRef(false)
  return (
     <div className="min-h-screen bg-gray-50/80">
       {pdfTaskIndicator}
-      <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-6 py-3 sticky top-0 z-10 shadow-sm">
-        <div className="max-w-6xl mx-auto flex items-center gap-4">
+      <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-3 sticky top-0 z-10 shadow-sm">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-3 sm:gap-4">
           <img src="/logo.png" alt="TU Scale" className="h-16 sm:h-18 w-auto shrink-0" />
           <div className="flex flex-col min-w-0 mr-auto justify-center">
             <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱-图片放大工具</h1>
             <p className="mt-2 text-xs sm:text-sm font-semibold text-gray-400 leading-none">图片本地处理，不上传服务器</p>
           </div>
-          <nav className="hidden md:flex items-center gap-1 overflow-x-auto">
-            {TOOL_NAV.map(item => (
-              <button key={item.id} onClick={() => navigate(item.path)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${item.id === 'upscale' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'text-gray-500 hover:bg-gray-50 border border-transparent'}`}>
-                {item.label}
-              </button>
-            ))}
-          </nav>
+          <ToolNavigation active="upscale" navigate={navigate} />
           <HistoryButton enabled={historyPreferences.enabled} onOpen={() => setShowHistory(true)} />
         </div>
       </header>
@@ -2665,15 +2651,6 @@ const zipDownloadLockRef = useRef(false)
 
         <div className="flex justify-end">
           <InterfaceModeSwitch value={interfaceMode} onChange={setInterfaceMode} />
-        </div>
-
-        <div className="flex md:hidden items-center gap-1 overflow-x-auto">
-          {TOOL_NAV.map(item => (
-            <button key={item.id} onClick={() => navigate(item.path)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap ${item.id === 'upscale' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'text-gray-500 border-gray-200 bg-white'}`}>
-              {item.label}
-            </button>
-          ))}
         </div>
 
         <div className="flex sm:hidden flex-wrap gap-2">

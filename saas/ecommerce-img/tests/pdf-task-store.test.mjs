@@ -109,13 +109,14 @@ test('下一批图片替换当前批，保留文字、页预览和 OCR 图片并
   const ocrPreview = store.getSnapshot().result.images[1].previewUrl
   const next = await store.startNextImageBatch(async (_file, options) => {
     assert.deepEqual(options.cursor, cursor)
-    return { images: [{ id: 'page-2-image-5', isSmall: false, blob: new Blob(['new']) }], nextImageCursor: null }
+    return { images: [{ id: 'page-2-image-5', isSmall: false, blob: new Blob(['new']) }], nextImageCursor: null, warnings: ['第 2 页有 1 张内嵌图片无法解码'] }
   })
   assert.equal(next.images.length, 1)
   assert.deepEqual(store.getSnapshot().result.images.map(image => image.id), ['page-2-image-5', 'page-1-ocr-page'])
   assert.equal(store.getSnapshot().result.pages[0].text, '原文字')
   assert.equal(store.getSnapshot().result.pages[0].previewUrl, pagePreview)
   assert.equal(store.getSnapshot().result.imageBatchNumber, 2)
+  assert.deepEqual(store.getSnapshot().result.warnings, ['第 2 页有 1 张内嵌图片无法解码'])
   assert.deepEqual(store.getSnapshot().selectedIds, ['page-2-image-5', 'page-1-ocr-page'])
   assert.equal(store.getSnapshot().result.images[1].previewUrl, ocrPreview)
   assert.deepEqual(revoked, [oldPreview])
@@ -136,9 +137,10 @@ test('下一批没有图片或被取消时仍保留当前批', async () => {
   store.cancel()
   assert.equal(await pending, null)
   assert.deepEqual(store.getSnapshot().result.images.map(image => image.id), ['old'])
-  await store.startNextImageBatch(async () => ({ images: [], nextImageCursor: null }))
+  await store.startNextImageBatch(async () => ({ images: [], nextImageCursor: null, warnings: ['第 1 页有 1 张内嵌图片无法解码'] }))
   assert.deepEqual(store.getSnapshot().result.images.map(image => image.id), ['old'])
   assert.equal(store.getSnapshot().result.nextImageCursor, null)
+  assert.deepEqual(store.getSnapshot().result.warnings, ['第 1 页有 1 张内嵌图片无法解码'])
 })
 
 test('PDF 后台任务只有主动取消或重置时才会中止', async () => {

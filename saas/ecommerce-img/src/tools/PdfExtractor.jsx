@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import JSZip from 'jszip'
 import RewardButton from './RewardButton'
+import ToolNavigation from './ToolNavigation.jsx'
 import {
   DOCUMENT_COMPRESSION_PRESETS,
   compressPdfFile,
@@ -44,14 +45,6 @@ import {
   combinePageTexts,
   sanitizePdfName,
 } from './pdfToolUtils'
-
-const TOOL_NAV = [
-  { id: 'upscale', label: '图片放大', path: '/' },
-  { id: 'converter', label: '图片压缩', path: '/format-converter' },
-  { id: 'product-image', label: '商品图规范化', path: '/product-image' },
-  { id: 'pdf', label: 'PDF 提取', path: '/pdf-extractor' },
-  { id: 'contact', label: '反馈联系', path: '/contact' },
-]
 
 const RASTER_FORMATS = [
   { id: 'png', label: 'PNG', ext: 'png' },
@@ -1206,14 +1199,7 @@ function ToolHeader({ navigate }) {
           <h1 className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱-PDF / PPT</h1>
           <p className="mt-2 text-xs font-semibold leading-none text-gray-400 sm:text-sm">文档压缩、PDF 提取与批量图片识别，全部本地处理</p>
         </div>
-        <nav className="order-2 flex w-full items-center gap-1 overflow-x-auto sm:order-none sm:w-auto">
-          {TOOL_NAV.map(item => (
-            <button key={item.id} type="button" onClick={() => navigate(item.path)}
-              className={`whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium ${item.id === 'pdf' ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-transparent text-gray-500 hover:bg-gray-50'}`}>
-              {item.label}
-            </button>
-          ))}
-        </nav>
+        <ToolNavigation active="pdf" navigate={navigate} />
       </div>
     </header>
   )

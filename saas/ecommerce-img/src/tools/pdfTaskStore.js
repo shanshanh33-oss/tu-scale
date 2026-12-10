@@ -455,7 +455,11 @@ export const createPdfTaskStore = ({
       if (!batch.images.length) {
         update({
           parsing: false,
-          result: { ...snapshot.result, nextImageCursor: null },
+          result: {
+            ...snapshot.result,
+            nextImageCursor: null,
+            warnings: [...snapshot.result.warnings, ...(batch.warnings || [])],
+          },
           message: '已检查完毕，没有更多可独立提取的图片；当前批图片已保留',
         })
         return batch
@@ -473,6 +477,7 @@ export const createPdfTaskStore = ({
           ...snapshot.result,
           images: [...images, ...retainedOcrImages],
           nextImageCursor: batch.nextImageCursor,
+          warnings: [...snapshot.result.warnings, ...(batch.warnings || [])],
           imageBatchNumber,
         },
         selectedIds: [...(preferredSelection.length ? preferredSelection : images.map(image => image.id)), ...retainedSelection],
