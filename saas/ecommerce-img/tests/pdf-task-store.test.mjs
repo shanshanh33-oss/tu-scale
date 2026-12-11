@@ -423,3 +423,50 @@ test('文档压缩可主动取消', async () => {
   assert.equal(store.getSnapshot().compression.message, '已取消文档压缩')
   assert.equal(store.getSnapshot().exporting, '')
 })
+
+test('批量 PDF 压缩逐份处理，失败文件不会阻断后续文件', async () => {
+  const store = createPdfTaskStore()
+  const files = ['一.pdf', '坏.pdf', '三.pdf'].map(name => ({ name, size: 100, type: 'application/pdf' }))
+  const visited = []
+  const items = await store.startBatchCompression(files, 'small', async (file, { presetId, onProgress }) => {
+    visited.push(file.name)
+    assert.equal(presetId, 'small')
+    onProgress({ completed: 1, total: 1, percent: 100, stage: '完成' })
+    if (file.name === '坏.pdf') throw new Error('文件损坏')
+    return { blob: new Blob(['ok']), fileName: `${file.name}_压缩.pdf`, originalSize: 100, compressedSize: 2 }
+  })
+  assert.deepEqual(visited, files.map(file => file.name))
+  assert.deepEqual(items.map(item => item.status), ['done', 'error', 'done'])
+  assert.equal(store.getSnapshot().batchCompression.processing, false)
+  assert.match(store.getSnapshot().batchCompression.message, /成功 2 份，失败 1 份/)
+  assert.equal(store.getSnapshot().exporting, '')
+})
+
+test('批量 PDF 压缩切换页面后继续，取消时保留已完成结果', async () => {
+  const store = createPdfTaskStore()
+  const files = ['一.pdf', '二.pdf', '三.pdf'].map(name => ({ name, size: 100, type: 'application/pdf' }))
+  let secondStarted
+  const secondReady = new Promise(resolve => { secondStarted = resolve })
+  const visited = []
+  const pending = store.startBatchCompression(files, 'balanced', (file, { signal }) => {
+    visited.push(file.name)
+    if (file.name === '一.pdf') return Promise.resolve({ blob: new Blob(['ok']), fileName: '一_压缩.pdf', originalSize: 100, compressedSize: 2 })
+    secondStarted()
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true }))
+  })
+  await secondReady
+  assert.equal(await store.start(files[0], async () => { throw new Error('不应同时解析 PDF') }), null)
+  assert.equal(await store.startImageOcr([{ name: '照片.png' }], async () => { throw new Error('不应同时识别图片') }), null)
+  assert.equal(store.getSnapshot().batchCompression.processing, true)
+  store.reset()
+  assert.equal(store.getSnapshot().batchCompression.processing, true)
+  assert.equal(store.getSnapshot().exporting, 'compress-pdf-batch')
+  store.clearCompression()
+  assert.equal(store.getSnapshot().exporting, 'compress-pdf-batch')
+  store.cancelBatchCompression()
+  await pending
+  assert.deepEqual(visited, ['一.pdf', '二.pdf'])
+  assert.deepEqual(store.getSnapshot().batchCompression.items.map(item => item.status), ['done', 'cancelled', 'cancelled'])
+  assert.equal(store.getSnapshot().batchCompression.items[0].result.blob.size, 2)
+  assert.match(store.getSnapshot().batchCompression.message, /保留 1 份已完成文件/)
+})

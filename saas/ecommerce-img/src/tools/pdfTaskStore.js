@@ -13,6 +13,16 @@ const createInitialCompression = () => ({
   message: '',
 })
 
+const createInitialBatchCompression = () => ({
+  items: [],
+  processing: false,
+  presetId: 'balanced',
+  currentIndex: -1,
+  progress: INITIAL_COMPRESSION_PROGRESS,
+  error: '',
+  message: '',
+})
+
 const createInitialConversion = () => ({
   file: null,
   format: 'jpeg',
@@ -35,6 +45,7 @@ const createInitialSnapshot = () => ({
   progress: INITIAL_PROGRESS,
   ocrProgress: INITIAL_OCR_PROGRESS,
   compression: createInitialCompression(),
+  batchCompression: createInitialBatchCompression(),
   conversion: createInitialConversion(),
   error: '',
   message: '',
@@ -54,10 +65,12 @@ export const createPdfTaskStore = ({
   let activeController = null
   let activeOcrController = null
   let activeCompressionController = null
+  let activeBatchCompressionController = null
   let activeConversionController = null
   let activeRunId = 0
   let activeOcrRunId = 0
   let activeCompressionRunId = 0
+  let activeBatchCompressionRunId = 0
   let activeConversionRunId = 0
   const listeners = new Set()
   const objectUrls = new Set()
@@ -145,12 +158,14 @@ export const createPdfTaskStore = ({
     activeOcrController = null
     clearObjectUrls()
     const compression = snapshot.compression
+    const batchCompression = snapshot.batchCompression
     const conversion = snapshot.conversion
     snapshot = {
       ...createInitialSnapshot(),
       compression,
+      batchCompression,
       conversion,
-      exporting: compression.processing ? `compress-${compression.kind}` : conversion.processing ? 'pdf-direct' : '',
+      exporting: batchCompression.processing ? 'compress-pdf-batch' : compression.processing ? `compress-${compression.kind}` : conversion.processing ? 'pdf-direct' : '',
     }
     listeners.forEach(listener => listener())
   }
@@ -158,6 +173,7 @@ export const createPdfTaskStore = ({
   const cancel = () => activeController?.abort()
   const cancelOcr = () => activeOcrController?.abort()
   const cancelCompression = () => activeCompressionController?.abort()
+  const cancelBatchCompression = () => activeBatchCompressionController?.abort()
   const cancelConversion = () => activeConversionController?.abort()
 
   const clearCompression = () => {
@@ -165,8 +181,18 @@ export const createPdfTaskStore = ({
     activeCompressionController?.abort()
     activeCompressionController = null
     update({
-      exporting: String(snapshot.exporting).startsWith('compress-') ? '' : snapshot.exporting,
+      exporting: ['compress-pdf', 'compress-pptx'].includes(snapshot.exporting) ? '' : snapshot.exporting,
       compression: createInitialCompression(),
+    })
+  }
+
+  const clearBatchCompression = () => {
+    activeBatchCompressionRunId += 1
+    activeBatchCompressionController?.abort()
+    activeBatchCompressionController = null
+    update({
+      exporting: snapshot.exporting === 'compress-pdf-batch' ? '' : snapshot.exporting,
+      batchCompression: createInitialBatchCompression(),
     })
   }
 
@@ -334,6 +360,100 @@ export const createPdfTaskStore = ({
     }
   }
 
+  const startBatchCompression = async (files, presetId, runCompression) => {
+    const sourceFiles = Array.from(files || [])
+    if (!sourceFiles.length || sourceFiles.some(file => file?.type !== 'application/pdf' && !/\.pdf$/i.test(file?.name || ''))) {
+      update({ batchCompression: { ...snapshot.batchCompression, error: '请只选择 PDF 文件', message: '' } })
+      return null
+    }
+    if (snapshot.parsing || snapshot.ocrRunning || snapshot.exporting || snapshot.compression.processing || snapshot.conversion.processing) {
+      update({ batchCompression: { ...snapshot.batchCompression, error: '请等待当前任务完成后再批量压缩', message: '' } })
+      return null
+    }
+    if (typeof runCompression !== 'function') {
+      update({ batchCompression: { ...snapshot.batchCompression, error: 'PDF 压缩器未正确加载', message: '' } })
+      return null
+    }
+
+    activeBatchCompressionRunId += 1
+    const runId = activeBatchCompressionRunId
+    const controller = new AbortController()
+    activeBatchCompressionController = controller
+    update({
+      exporting: 'compress-pdf-batch',
+      batchCompression: {
+        items: sourceFiles.map((file, index) => ({ id: index, file, status: 'queued', result: null, error: '' })),
+        processing: true,
+        presetId,
+        currentIndex: -1,
+        progress: INITIAL_COMPRESSION_PROGRESS,
+        error: '',
+        message: '正在浏览器本地逐份压缩，可切换到 TU Scale 其他页面',
+      },
+    })
+
+    let cancelled = false
+    for (let index = 0; index < sourceFiles.length; index += 1) {
+      if (controller.signal.aborted || activeBatchCompressionRunId !== runId) { cancelled = true; break }
+      update({
+        batchCompression: {
+          ...snapshot.batchCompression,
+          currentIndex: index,
+          progress: { ...INITIAL_COMPRESSION_PROGRESS, stage: '正在打开 PDF' },
+          items: snapshot.batchCompression.items.map(item => item.id === index ? { ...item, status: 'processing' } : item),
+        },
+      })
+      try {
+        const result = await runCompression(sourceFiles[index], {
+          presetId,
+          signal: controller.signal,
+          onProgress: progress => {
+            if (activeBatchCompressionRunId === runId) update({ batchCompression: { ...snapshot.batchCompression, progress } })
+          },
+        })
+        if (activeBatchCompressionRunId !== runId) return null
+        if (controller.signal.aborted) throw new DOMException('批量 PDF 压缩已取消', 'AbortError')
+        update({
+          batchCompression: {
+            ...snapshot.batchCompression,
+            items: snapshot.batchCompression.items.map(item => item.id === index ? { ...item, status: 'done', result } : item),
+          },
+        })
+      } catch (error) {
+        if (activeBatchCompressionRunId !== runId) return null
+        cancelled = controller.signal.aborted || error?.name === 'AbortError'
+        update({
+          batchCompression: {
+            ...snapshot.batchCompression,
+            items: snapshot.batchCompression.items.map(item => item.id === index
+              ? { ...item, status: cancelled ? 'cancelled' : 'error', error: cancelled ? '' : (error?.message || '压缩失败') }
+              : item),
+          },
+        })
+        if (cancelled) break
+      }
+    }
+    if (activeBatchCompressionRunId !== runId) return null
+    const items = snapshot.batchCompression.items
+    const doneCount = items.filter(item => item.status === 'done').length
+    const errorCount = items.filter(item => item.status === 'error').length
+    update({
+      exporting: '',
+      batchCompression: {
+        ...snapshot.batchCompression,
+        items: cancelled ? items.map(item => item.status === 'queued' ? { ...item, status: 'cancelled' } : item) : items,
+        processing: false,
+        currentIndex: -1,
+        progress: INITIAL_COMPRESSION_PROGRESS,
+        message: cancelled
+          ? `已取消批量压缩，保留 ${doneCount} 份已完成文件`
+          : `批量压缩完成：成功 ${doneCount} 份${errorCount ? `，失败 ${errorCount} 份` : ''}`,
+      },
+    })
+    activeBatchCompressionController = null
+    return items
+  }
+
   const start = async (file, parsePdfFile) => {
     if (!file || (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name))) {
       update({ error: '请选择 PDF 文件', message: '' })
@@ -343,7 +463,7 @@ export const createPdfTaskStore = ({
       update({ error: 'PDF 解析器未正确加载', message: '' })
       return null
     }
-    if (snapshot.compression.processing || snapshot.conversion.processing) {
+    if (snapshot.compression.processing || snapshot.batchCompression.processing || snapshot.conversion.processing) {
       update({ error: '请等待文档任务完成后再解析 PDF', message: '' })
       return null
     }
@@ -615,7 +735,7 @@ export const createPdfTaskStore = ({
       update({ error: 'OCR 识别器未正确加载', message: '' })
       return null
     }
-    if (snapshot.compression.processing || snapshot.conversion.processing) {
+    if (snapshot.compression.processing || snapshot.batchCompression.processing || snapshot.conversion.processing) {
       update({ error: '请等待文档任务完成后再识别图片', message: '' })
       return null
     }
@@ -742,16 +862,19 @@ export const createPdfTaskStore = ({
 
   return {
     cancel,
+    cancelBatchCompression,
     cancelCompression,
     cancelConversion,
     cancelOcr,
     clearCompression,
+    clearBatchCompression,
     clearConversion,
     getSnapshot,
     reset,
     setSelectedIds,
     start,
     startCompression,
+    startBatchCompression,
     startConversion,
     startNextImageBatch,
     startImageOcr,

@@ -27,7 +27,7 @@ import {
   compressPptxFile,
   getDocumentCompressionKind,
 } from './documentCompression'
-import { downloadBlob, formatBytes, trackEvent } from './shared'
+import { downloadBlob, formatBytes, reserveUniqueFileName, trackEvent } from './shared'
 import { convertPdfDirectlyToPptx } from './pdfDirectPptx'
 import {
   MAX_EXTRACTED_IMAGES,
@@ -68,6 +68,7 @@ export default function PdfExtractor({ navigate }) {
   const folderInputRef = useRef(null)
   const templateInputRef = useRef(null)
   const compressionInputRef = useRef(null)
+  const batchCompressionInputRef = useRef(null)
   const directPptInputRef = useRef(null)
   const task = useSyncExternalStore(pdfTaskStore.subscribe, pdfTaskStore.getSnapshot, pdfTaskStore.getSnapshot)
   const {
@@ -81,6 +82,7 @@ export default function PdfExtractor({ navigate }) {
     progress,
     ocrProgress,
     compression,
+    batchCompression,
     conversion,
     error,
     message,
@@ -107,6 +109,9 @@ export default function PdfExtractor({ navigate }) {
   const [templateLoading, setTemplateLoading] = useState(false)
   const [includeTemplateText, setIncludeTemplateText] = useState(true)
   const [compressionPreset, setCompressionPreset] = useState('balanced')
+  const [batchCompressionDragOver, setBatchCompressionDragOver] = useState(false)
+  const [batchZipBusy, setBatchZipBusy] = useState(false)
+  const [batchZipError, setBatchZipError] = useState('')
   const [directPptFormat, setDirectPptFormat] = useState('jpeg')
 
   const setSelectedIds = useCallback(nextValue => pdfTaskStore.setSelectedIds(nextValue), [])
@@ -119,6 +124,8 @@ export default function PdfExtractor({ navigate }) {
     const selected = new Set(selectedIds)
     return result.images.filter(image => selected.has(image.id))
   }, [result, selectedIds])
+  const batchCompletedItems = useMemo(() => batchCompression.items.filter(item => item.status === 'done' && item.result?.blob), [batchCompression.items])
+  const batchFailedCount = useMemo(() => batchCompression.items.filter(item => item.status === 'error').length, [batchCompression.items])
 
   const visibleImages = useMemo(() => {
     if (!result) return []
@@ -176,6 +183,31 @@ export default function PdfExtractor({ navigate }) {
     if (!compression.result?.blob) return
     downloadBlob(compression.result.blob, compression.result.fileName)
   }, [compression.result])
+
+  const handleBatchCompression = useCallback(async (files) => {
+    setBatchZipError('')
+    await pdfTaskStore.startBatchCompression(files, compressionPreset, compressPdfFile)
+  }, [compressionPreset])
+
+  const handleBatchZipDownload = useCallback(async () => {
+    const completed = batchCompression.items.filter(item => item.status === 'done' && item.result?.blob)
+    if (!completed.length || batchZipBusy) return
+    setBatchZipBusy(true)
+    setBatchZipError('')
+    try {
+      const zip = new JSZip()
+      const usedNames = new Set()
+      completed.forEach((item) => {
+        zip.file(reserveUniqueFileName(item.result.fileName, usedNames), item.result.blob)
+      })
+      const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE' })
+      downloadBlob(zipBlob, `PDF批量压缩_${completed.length}份.zip`)
+    } catch (error) {
+      setBatchZipError(error?.message || 'ZIP 打包失败，请逐份下载')
+    } finally {
+      setBatchZipBusy(false)
+    }
+  }, [batchCompression.items, batchZipBusy])
 
   const handleDirectPptConversion = useCallback(async (nextFile) => {
     if (!nextFile) return
@@ -590,6 +622,13 @@ export default function PdfExtractor({ navigate }) {
               event.target.value = ''
               handleDocumentCompression(nextFile)
             }} />
+          <input ref={batchCompressionInputRef} type="file" multiple accept="application/pdf,.pdf"
+            className="hidden" aria-label="批量选择 PDF 文件"
+            onChange={(event) => {
+              const files = Array.from(event.target.files || [])
+              event.target.value = ''
+              if (files.length) handleBatchCompression(files)
+            }} />
 
           <div className="mt-5 grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
             <SettingsSection title="压缩强度">
@@ -599,7 +638,7 @@ export default function PdfExtractor({ navigate }) {
                     className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2.5 transition-colors ${compressionPreset === option.id ? 'border-indigo-200 bg-indigo-50' : 'border-gray-200 bg-white hover:bg-gray-50'}`}>
                     <input type="radio" name="document-compression-preset" value={option.id}
                       checked={compressionPreset === option.id}
-                      disabled={compression.processing}
+                      disabled={compression.processing || batchCompression.processing}
                       onChange={() => setCompressionPreset(option.id)}
                       className="mt-0.5 h-4 w-4 border-gray-300 text-indigo-600" />
                     <span>
@@ -716,6 +755,73 @@ export default function PdfExtractor({ navigate }) {
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="mt-5 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-gray-900">批量 PDF 压缩</h3>
+                <p className="mt-1 text-xs leading-5 text-gray-500">一次选择多份 PDF，按上方强度逐份压缩；完成后可单独下载或打包为 ZIP。</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {batchCompression.processing ? (
+                  <button type="button" onClick={() => pdfTaskStore.cancelBatchCompression()}
+                    className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50">取消批量压缩</button>
+                ) : batchCompression.items.length > 0 ? (
+                  <button type="button" disabled={busy || batchZipBusy} onClick={() => pdfTaskStore.clearBatchCompression()}
+                    className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50">清空批量结果</button>
+                ) : null}
+                <button type="button" disabled={busy || batchZipBusy} onClick={() => batchCompressionInputRef.current?.click()}
+                  className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+                  选择多份 PDF
+                </button>
+              </div>
+            </div>
+            <div onDragOver={(event) => { event.preventDefault(); setBatchCompressionDragOver(true) }}
+              onDragLeave={() => setBatchCompressionDragOver(false)}
+              onDrop={(event) => {
+                event.preventDefault()
+                setBatchCompressionDragOver(false)
+                if (!busy && !batchZipBusy && event.dataTransfer.files?.length) handleBatchCompression(event.dataTransfer.files)
+              }}
+              className={`mt-3 rounded-lg border border-dashed px-3 py-3 text-center text-xs ${batchCompressionDragOver ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-indigo-200 bg-white text-gray-500'}`}>
+              也可以把多份 PDF 拖到这里
+            </div>
+            {batchCompression.items.length > 0 && (
+              <>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
+                  <span>共 {batchCompression.items.length} 份 · 已完成 {batchCompletedItems.length} 份{batchFailedCount ? ` · 失败 ${batchFailedCount} 份` : ''}</span>
+                  {batchCompression.processing && <span>第 {batchCompression.currentIndex + 1}/{batchCompression.items.length} 份 · {Math.round(batchCompression.progress.percent || 0)}%</span>}
+                </div>
+                <div className="mt-2 max-h-72 space-y-2 overflow-y-auto">
+                  {batchCompression.items.map(item => (
+                    <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs">
+                      <span className="min-w-0 flex-1 truncate font-medium text-gray-800" title={item.file.name}>{item.file.name}</span>
+                      <span className="text-gray-400">{formatBytes(item.file.size)}</span>
+                      {item.status === 'done' && item.result ? (
+                        <>
+                          <span className="text-emerald-700">完成 · {formatBytes(item.result.compressedSize)}{item.result.compressedSize >= item.result.originalSize ? '（未变小）' : ''}</span>
+                          <button type="button" onClick={() => downloadBlob(item.result.blob, item.result.fileName)}
+                            className="rounded-lg border border-indigo-200 px-2 py-1 font-semibold text-indigo-700 hover:bg-indigo-50">下载</button>
+                        </>
+                      ) : item.status === 'error' ? <span className="text-red-600" title={item.error}>失败：{item.error}</span>
+                        : <span className="text-gray-500">{item.status === 'processing' ? batchCompression.progress.stage || '压缩中' : item.status === 'cancelled' ? '已取消' : '等待中'}</span>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            {batchCompression.error && <p role="alert" className="mt-3 text-xs text-red-700">{batchCompression.error}</p>}
+            {batchCompression.message && <p role="status" className="mt-3 text-xs text-gray-600">{batchCompression.message}</p>}
+            {batchZipError && <p role="alert" className="mt-3 text-xs text-red-700">{batchZipError}</p>}
+            {batchCompletedItems.length > 0 && (
+              <button type="button" disabled={batchCompression.processing || batchZipBusy} onClick={handleBatchZipDownload}
+                className="mt-3 inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50">
+                {batchZipBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                {batchZipBusy ? '正在打包 ZIP' : `下载已完成的 ${batchCompletedItems.length} 份 PDF（ZIP）`}
+              </button>
+            )}
+            <p className="mt-3 text-[11px] leading-5 text-gray-500">文件越多，占用的浏览器内存越大。压缩结果会保留在当前网页会话中，关闭或刷新页面前请下载。</p>
           </div>
 
           <div className="mt-4 grid gap-2 text-[11px] leading-5 text-gray-500 md:grid-cols-2">

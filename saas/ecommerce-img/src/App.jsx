@@ -2581,8 +2581,12 @@ const zipDownloadLockRef = useRef(false)
       ? `${pdfTask.sourceType === 'images' ? '图片' : 'PDF'} 后台 OCR ${pdfTask.ocrProgress.pageCount ? `${Math.min(pdfTask.ocrProgress.completed + 1, pdfTask.ocrProgress.pageCount)}/${pdfTask.ocrProgress.pageCount}` : '准备中'}`
       : pdfTask.compression?.processing
         ? `${pdfTask.compression.kind.toUpperCase()} 后台压缩 ${Math.round(pdfTask.compression.progress.percent || 0)}%`
+      : pdfTask.batchCompression?.processing
+        ? `批量 PDF 后台压缩 ${Math.max(1, pdfTask.batchCompression.currentIndex + 1)}/${pdfTask.batchCompression.items.length} 份`
       : pdfTask.exporting
         ? 'PDF / 图片正在后台生成文件'
+        : pdfTask.batchCompression?.items.some(item => item.status === 'done')
+          ? `批量 PDF 压缩完成 · ${pdfTask.batchCompression.items.filter(item => item.status === 'done').length} 份可下载`
         : pdfTask.compression?.result
           ? `${pdfTask.compression.kind.toUpperCase()} 压缩完成 · 点击下载`
         : pdfTask.result
@@ -2598,7 +2602,7 @@ const zipDownloadLockRef = useRef(false)
         : <CheckCircle className="h-5 w-5 shrink-0 text-emerald-500" />}
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-gray-800">{pdfTaskStatus}</span>
-        <span className="block truncate text-xs text-gray-500">{(pdfTask.compression?.processing || pdfTask.compression?.result) ? pdfTask.compression.file?.name : pdfTask.file?.name} · 点击查看</span>
+        <span className="block truncate text-xs text-gray-500">{pdfTask.batchCompression?.processing || pdfTask.batchCompression?.items.some(item => item.status === 'done') ? `${pdfTask.batchCompression.items.length} 份 PDF` : (pdfTask.compression?.processing || pdfTask.compression?.result) ? pdfTask.compression.file?.name : pdfTask.file?.name} · 点击查看</span>
       </span>
     </button>
   ) : null
