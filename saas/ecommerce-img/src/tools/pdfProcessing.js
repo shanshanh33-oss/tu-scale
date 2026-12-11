@@ -1,4 +1,4 @@
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import {
   PPT_LAYOUTS,
   getCenteredCrop,
@@ -10,14 +10,16 @@ import {
   textItemsToPlainText,
 } from './pdfToolUtils'
 import { cleanupExtractedImageCanvas } from './embeddedImageCleanup'
+import { readPdfPageTextItems } from './pdfTextCompat'
 
 export const MAX_EXTRACTED_IMAGES = 500
+const pdfWasmUrl = `${import.meta.env.BASE_URL}pdfjs-wasm/`
 
 let pdfJsPromise = null
 
 const loadPdfJs = async () => {
   if (!pdfJsPromise) {
-    pdfJsPromise = import('pdfjs-dist/build/pdf.mjs').then((pdfjs) => {
+    pdfJsPromise = import('pdfjs-dist/legacy/build/pdf.mjs').then((pdfjs) => {
       pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
       return pdfjs
     })
@@ -60,7 +62,7 @@ const loadImageFromBlob = (blob) => new Promise((resolve, reject) => {
 const waitForPdfObject = (objects, objectId) => {
   if (objects.has(objectId)) return Promise.resolve(objects.get(objectId))
   return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new Error(`等待 PDF 图片对象超时：${objectId}`)), 5000)
+    const timer = window.setTimeout(() => reject(new Error(`等待 PDF 图片对象超时：${objectId}`)), 20000)
     objects.get(objectId, (value) => {
       window.clearTimeout(timer)
       resolve(value)
@@ -209,14 +211,15 @@ const renderPageForOcr = async (page, signal) => {
   }
 }
 
-const extractPageImages = async (page, pageNumber, pdfjs, remaining, signal) => {
-  if (remaining <= 0) return []
+const extractPageImages = async (page, pageNumber, pdfjs, remaining, signal, cursor = null) => {
+  if (remaining <= 0) return { images: [], nextCursor: cursor }
   const operatorList = await page.getOperatorList()
   const images = []
-  const seenObjects = new Set()
-  let pageImageNumber = 0
+  let failedImageCount = 0
+  const seenObjects = new Set(cursor?.seenObjectKeys || [])
+  let pageImageNumber = cursor?.pageImageNumber || 0
 
-  for (let index = 0; index < operatorList.fnArray.length && images.length < remaining; index += 1) {
+  for (let index = cursor?.operatorIndex || 0; index < operatorList.fnArray.length; index += 1) {
     assertNotAborted(signal)
     const operation = operatorList.fnArray[index]
     const args = operatorList.argsArray[index] || []
@@ -228,8 +231,10 @@ const extractPageImages = async (page, pageNumber, pdfjs, remaining, signal) => 
       if (seenObjects.has(sourceKey)) continue
       seenObjects.add(sourceKey)
       try {
-        imageData = await waitForPdfObject(page.objs, args[0])
+        const objects = typeof args[0] === 'string' && args[0].startsWith('g_') ? page.commonObjs : page.objs
+        imageData = await waitForPdfObject(objects, args[0])
       } catch {
+        failedImageCount += 1
         continue
       }
     } else if (operation === pdfjs.OPS.paintInlineImageXObject || operation === pdfjs.OPS.paintInlineImageXObjectGroup) {
@@ -262,12 +267,24 @@ const extractPageImages = async (page, pageNumber, pdfjs, remaining, signal) => 
         isSmall: converted.width < 48 || converted.height < 48 || (converted.width * converted.height) < 4096,
         sourceKey,
       })
+      if (images.length >= remaining) {
+        return {
+          images,
+          failedImageCount,
+          nextCursor: {
+            pageNumber,
+            operatorIndex: index + 1,
+            pageImageNumber,
+            seenObjectKeys: [...seenObjects],
+          },
+        }
+      }
     } catch {
-      // Some PDF image masks and unsupported color spaces are not standalone images.
+      failedImageCount += 1
     }
   }
 
-  return images
+  return { images, failedImageCount, nextCursor: null }
 }
 
 export const parsePdfFile = async (file, { signal, onProgress } = {}) => {
@@ -279,6 +296,7 @@ export const parsePdfFile = async (file, { signal, onProgress } = {}) => {
     data: new Uint8Array(await file.arrayBuffer()),
     isEvalSupported: false,
     useSystemFonts: true,
+    wasmUrl: pdfWasmUrl,
   })
 
   let documentProxy = null
@@ -287,6 +305,7 @@ export const parsePdfFile = async (file, { signal, onProgress } = {}) => {
     const pages = []
     const images = []
     const warnings = []
+    let nextImageCursor = null
     for (let pageNumber = 1; pageNumber <= documentProxy.numPages; pageNumber += 1) {
       assertNotAborted(signal)
       onProgress?.({ pageNumber, pageCount: documentProxy.numPages, imageCount: images.length, stage: '读取页面' })
@@ -295,8 +314,7 @@ export const parsePdfFile = async (file, { signal, onProgress } = {}) => {
       let preview = null
 
       try {
-        const textContent = await page.getTextContent({ includeMarkedContent: false })
-        text = textItemsToPlainText(textContent.items)
+        text = textItemsToPlainText(await readPdfPageTextItems(page))
       } catch {
         warnings.push(`第 ${pageNumber} 页文字层读取失败`)
       }
@@ -310,14 +328,16 @@ export const parsePdfFile = async (file, { signal, onProgress } = {}) => {
       if (images.length < MAX_EXTRACTED_IMAGES) {
         onProgress?.({ pageNumber, pageCount: documentProxy.numPages, imageCount: images.length, stage: '提取图片' })
         try {
-          const pageImages = await extractPageImages(
+          const batch = await extractPageImages(
             page,
             pageNumber,
             pdfjs,
             MAX_EXTRACTED_IMAGES - images.length,
             signal,
           )
-          images.push(...pageImages)
+          images.push(...batch.images)
+          nextImageCursor = batch.nextCursor
+          if (batch.failedImageCount) warnings.push(`第 ${pageNumber} 页有 ${batch.failedImageCount} 张内嵌图片无法解码`)
         } catch {
           warnings.push(`第 ${pageNumber} 页图片提取未完成`)
         }
@@ -334,8 +354,7 @@ export const parsePdfFile = async (file, { signal, onProgress } = {}) => {
       onProgress?.({ pageNumber, pageCount: documentProxy.numPages, imageCount: images.length, stage: '完成页面' })
     }
 
-    if (images.length >= MAX_EXTRACTED_IMAGES) warnings.push('PDF 图片较多，已保留前 500 张')
-    return { pages, images, warnings, pageCount: documentProxy.numPages }
+    return { pages, images, warnings, pageCount: documentProxy.numPages, nextImageCursor, imageBatchNumber: 1 }
   } catch (error) {
     if (error?.name === 'PasswordException') throw new Error('该 PDF 受密码保护，当前版本暂不支持打开', { cause: error })
     throw error
@@ -345,6 +364,57 @@ export const parsePdfFile = async (file, { signal, onProgress } = {}) => {
       else await loadingTask.destroy()
     } catch {
       // Cleanup failure must not hide a successful result or the original parse error.
+    }
+  }
+}
+
+export const extractMorePdfImages = async (file, { cursor, signal, onProgress } = {}) => {
+  if (!cursor || !file || (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name))) {
+    throw new Error('没有可继续提取的 PDF 图片')
+  }
+  const pdfjs = await loadPdfJs()
+  const loadingTask = pdfjs.getDocument({
+    data: new Uint8Array(await file.arrayBuffer()),
+    isEvalSupported: false,
+    useSystemFonts: true,
+    wasmUrl: pdfWasmUrl,
+  })
+  let documentProxy = null
+  try {
+    documentProxy = await loadingTask.promise
+    const images = []
+    const warnings = []
+    let nextImageCursor = null
+    for (let pageNumber = cursor.pageNumber; pageNumber <= documentProxy.numPages; pageNumber += 1) {
+      assertNotAborted(signal)
+      onProgress?.({ pageNumber, pageCount: documentProxy.numPages, imageCount: images.length, stage: '提取下一批图片' })
+      const page = await documentProxy.getPage(pageNumber)
+      try {
+        try {
+          await renderPagePreview(page, signal)
+        } catch (error) {
+          if (signal?.aborted) throw error
+          // A preview failure should not prevent extraction of embedded images.
+        }
+        const batch = await extractPageImages(
+          page, pageNumber, pdfjs, MAX_EXTRACTED_IMAGES - images.length, signal,
+          pageNumber === cursor.pageNumber ? cursor : null,
+        )
+        images.push(...batch.images)
+        nextImageCursor = batch.nextCursor
+        if (batch.failedImageCount) warnings.push(`第 ${pageNumber} 页有 ${batch.failedImageCount} 张内嵌图片无法解码`)
+      } finally {
+        page.cleanup()
+      }
+      if (nextImageCursor) break
+    }
+    return { images, nextImageCursor, warnings }
+  } finally {
+    try {
+      if (documentProxy) await documentProxy.destroy()
+      else await loadingTask.destroy()
+    } catch {
+      // Cleanup failure must not hide the extraction result or original error.
     }
   }
 }
@@ -360,6 +430,7 @@ export const visitPdfPagesForOcr = async (file, pageNumbers, { signal, onPage, o
     data: new Uint8Array(await file.arrayBuffer()),
     isEvalSupported: false,
     useSystemFonts: true,
+    wasmUrl: pdfWasmUrl,
   })
   let documentProxy = null
 

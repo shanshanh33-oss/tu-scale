@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'dist-member-test', 'public/mediapipe/wasm/**', 'public/ocr/tesseract-core/**']),
+  globalIgnores(['dist', 'dist-member-test', 'public/mediapipe/wasm/**', 'public/ocr/tesseract-core/**', 'public/pdfjs-wasm/openjpeg_nowasm_fallback.js']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

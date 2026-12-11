@@ -1,5 +1,11 @@
 # TU Scale Windows 开发交接
 
+## 2026-12-11 同步 GitHub 更新
+
+- 本地 `codex/windows-dev` 已同步到远端 `2e64630`；原有两条本地 PDF 提交与远端内容等价，rebase 自动跳过，未丢失代码。
+- 已将 `main` 的 `4d5c6fe` 及其前三条 PDF 更新合入 Windows 开发分支；保留会员中心入口和会员测试构建的 ESLint 忽略项，同时加入新版 PDF 资源忽略项。
+- `npm ci`、`npm run lint`、`npm test`（122 项通过）及 `npm run build` 均通过。未修改或部署 `main`，未改动 KV、第三方 API 或生产配置。
+
 ## 2026-11-13 PDF 压缩错误诊断与修复
 
 - 用户提供的 Word 导出 PDF 使用带 `/Prev` 和 `/XRefStm` 的混合交叉引用结构。旧版 PDF 图片压缩器在读取图片前即报“内部结构暂不支持”。

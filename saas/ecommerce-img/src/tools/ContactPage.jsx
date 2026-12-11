@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { CheckCircle, Copy, HeartHandshake, Lightbulb, Mail, MessageSquare, Send, Wrench } from 'lucide-react'
 import RewardButton from './RewardButton'
 import HistoryButton from './HistoryButton'
+import ToolNavigation from './ToolNavigation.jsx'
 
 const FEEDBACK_TYPES = [
   { id: 'feature', label: '功能建议', icon: Lightbulb },
@@ -225,13 +226,6 @@ function InfoCard({ title, text }) {
 }
 
 function ToolHeader({ active, navigate, historyEnabled, onOpenHistory }) {
-  const items = [
-    { id: 'upscale', label: '图片放大', path: '/' },
-    { id: 'converter', label: '图片压缩', path: '/format-converter' },
-    { id: 'product-image', label: '商品图规范化', path: '/product-image' },
-    { id: 'contact', label: '反馈联系', path: '/contact' },
-  ]
-
   return (
     <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-3 sticky top-0 z-10 shadow-sm">
       <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-3 sm:gap-4">
@@ -239,14 +233,7 @@ function ToolHeader({ active, navigate, historyEnabled, onOpenHistory }) {
         <div className="flex flex-col min-w-0 mr-auto justify-center">
           <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale</h1>
         </div>
-        <nav className="order-2 flex w-full items-center gap-1 overflow-x-auto sm:order-none sm:w-auto">
-          {items.map(item => (
-            <button key={item.id} onClick={() => navigate(item.path)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${active === item.id ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'text-gray-500 hover:bg-gray-50 border border-transparent'}`}>
-              {item.label}
-            </button>
-          ))}
-        </nav>
+        <ToolNavigation active={active} navigate={navigate} />
         <HistoryButton enabled={historyEnabled} onOpen={onOpenHistory} />
       </div>
     </header>

@@ -9,6 +9,7 @@ import BackgroundTool from './tools/BackgroundTool'
 import MoireMaskEditor from './tools/MoireMaskEditor'
 import HistoryPanel from './tools/HistoryPanel'
 import HistoryButton from './tools/HistoryButton'
+import ToolNavigation from './tools/ToolNavigation.jsx'
 import { runSequentialBatch } from './tools/batchQueue'
 import { getOutputFileName, trackEvent } from './tools/shared'
 import { decodeInputImage, getInputDecodeErrorMessage, isHeicFile } from './tools/heic'
@@ -24,15 +25,6 @@ const QUALITY_PRESETS = [
   { edge: 2560, label: '2K级', desc: '最长边 2560px' },
   { edge: 3840, label: '4K级', desc: '最长边 3840px' },
   { edge: 7680, label: '8K级', desc: '最长边 7680px' },
-]
-
-const TOOL_NAV = [
-  { id: 'upscale', label: '图片放大', path: '/' },
-  { id: 'converter', label: '图片压缩', path: '/format-converter' },
-  { id: 'product-image', label: '商品图规范化', path: '/product-image' },
-  { id: 'pdf', label: 'PDF 提取', path: '/pdf-extractor' },
-  { id: 'contact', label: '反馈联系', path: '/contact' },
-  { id: 'member', label: '会员中心', path: '/member' },
 ]
 
 const trackUpscaleFeature = (feature) => trackEvent('feature_click', { tool: 'upscale', feature })
@@ -2585,8 +2577,12 @@ const zipDownloadLockRef = useRef(false)
       ? `${pdfTask.sourceType === 'images' ? '图片' : 'PDF'} 后台 OCR ${pdfTask.ocrProgress.pageCount ? `${Math.min(pdfTask.ocrProgress.completed + 1, pdfTask.ocrProgress.pageCount)}/${pdfTask.ocrProgress.pageCount}` : '准备中'}`
       : pdfTask.compression?.processing
         ? `${pdfTask.compression.kind.toUpperCase()} 后台压缩 ${Math.round(pdfTask.compression.progress.percent || 0)}%`
+      : pdfTask.batchCompression?.processing
+        ? `批量 PDF 后台压缩 ${Math.max(1, pdfTask.batchCompression.currentIndex + 1)}/${pdfTask.batchCompression.items.length} 份`
       : pdfTask.exporting
         ? 'PDF / 图片正在后台生成文件'
+        : pdfTask.batchCompression?.items.some(item => item.status === 'done')
+          ? `批量 PDF 压缩完成 · ${pdfTask.batchCompression.items.filter(item => item.status === 'done').length} 份可下载`
         : pdfTask.compression?.result
           ? `${pdfTask.compression.kind.toUpperCase()} 压缩完成 · 点击下载`
         : pdfTask.result
@@ -2602,7 +2598,7 @@ const zipDownloadLockRef = useRef(false)
         : <CheckCircle className="h-5 w-5 shrink-0 text-emerald-500" />}
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-gray-800">{pdfTaskStatus}</span>
-        <span className="block truncate text-xs text-gray-500">{(pdfTask.compression?.processing || pdfTask.compression?.result) ? pdfTask.compression.file?.name : pdfTask.file?.name} · 点击查看</span>
+        <span className="block truncate text-xs text-gray-500">{pdfTask.batchCompression?.processing || pdfTask.batchCompression?.items.some(item => item.status === 'done') ? `${pdfTask.batchCompression.items.length} 份 PDF` : (pdfTask.compression?.processing || pdfTask.compression?.result) ? pdfTask.compression.file?.name : pdfTask.file?.name} · 点击查看</span>
       </span>
     </button>
   ) : null
@@ -2638,21 +2634,14 @@ const zipDownloadLockRef = useRef(false)
  return (
     <div className="min-h-screen bg-gray-50/80">
       {pdfTaskIndicator}
-      <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-6 py-3 sticky top-0 z-10 shadow-sm">
-        <div className="max-w-6xl mx-auto flex items-center gap-4">
+      <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-3 sticky top-0 z-10 shadow-sm">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-3 sm:gap-4">
           <img src="/logo.png" alt="TU Scale" className="h-16 sm:h-18 w-auto shrink-0" />
           <div className="flex flex-col min-w-0 mr-auto justify-center">
             <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱-图片放大工具</h1>
             <p className="mt-2 text-xs sm:text-sm font-semibold text-gray-400 leading-none">图片本地处理，不上传服务器</p>
           </div>
-          <nav className="hidden md:flex items-center gap-1 overflow-x-auto">
-            {TOOL_NAV.map(item => (
-              <button key={item.id} onClick={() => navigate(item.path)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${item.id === 'upscale' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'text-gray-500 hover:bg-gray-50 border border-transparent'}`}>
-                {item.label}
-              </button>
-            ))}
-          </nav>
+          <ToolNavigation active="upscale" navigate={navigate} />
           <HistoryButton enabled={historyPreferences.enabled} onOpen={() => setShowHistory(true)} />
         </div>
       </header>
@@ -2667,15 +2656,6 @@ const zipDownloadLockRef = useRef(false)
 
         <div className="flex justify-end">
           <InterfaceModeSwitch value={interfaceMode} onChange={setInterfaceMode} />
-        </div>
-
-        <div className="flex md:hidden items-center gap-1 overflow-x-auto">
-          {TOOL_NAV.map(item => (
-            <button key={item.id} onClick={() => navigate(item.path)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap ${item.id === 'upscale' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'text-gray-500 border-gray-200 bg-white'}`}>
-              {item.label}
-            </button>
-          ))}
         </div>
 
         <div className="flex sm:hidden flex-wrap gap-2">

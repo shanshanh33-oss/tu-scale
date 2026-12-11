@@ -81,6 +81,68 @@ test('PDF 任务在页面订阅取消后仍会继续并保留结果', async () =
   assert.equal(store.getSnapshot().result.images[0].previewUrl, 'blob:test-2')
 })
 
+test('下一批图片替换当前批，保留文字、页预览和 OCR 图片并释放旧预览', async () => {
+  const revoked = []
+  let nextUrl = 0
+  const store = createPdfTaskStore({
+    createObjectUrl: () => `blob:batch-${++nextUrl}`,
+    revokeObjectUrl: url => revoked.push(url),
+  })
+  const cursor = { pageNumber: 2, operatorIndex: 17, pageImageNumber: 4, seenObjectKeys: ['object:a'] }
+  await store.start(pdfFile, async () => ({
+    pageCount: 3,
+    pages: [{ pageNumber: 1, text: '原文字', previewBlob: new Blob(['page']) }],
+    images: [{ id: 'page-2-image-4', isSmall: false, blob: new Blob(['old']) }],
+    warnings: [],
+    nextImageCursor: cursor,
+    imageBatchNumber: 1,
+  }))
+  await store.startOcr(async () => [{
+    pageNumber: 1,
+    text: '原文字',
+    pageImageBlob: new Blob(['ocr-page']),
+    width: 100,
+    height: 100,
+  }])
+  const oldPreview = store.getSnapshot().result.images[0].previewUrl
+  const pagePreview = store.getSnapshot().result.pages[0].previewUrl
+  const ocrPreview = store.getSnapshot().result.images[1].previewUrl
+  const next = await store.startNextImageBatch(async (_file, options) => {
+    assert.deepEqual(options.cursor, cursor)
+    return { images: [{ id: 'page-2-image-5', isSmall: false, blob: new Blob(['new']) }], nextImageCursor: null, warnings: ['第 2 页有 1 张内嵌图片无法解码'] }
+  })
+  assert.equal(next.images.length, 1)
+  assert.deepEqual(store.getSnapshot().result.images.map(image => image.id), ['page-2-image-5', 'page-1-ocr-page'])
+  assert.equal(store.getSnapshot().result.pages[0].text, '原文字')
+  assert.equal(store.getSnapshot().result.pages[0].previewUrl, pagePreview)
+  assert.equal(store.getSnapshot().result.imageBatchNumber, 2)
+  assert.deepEqual(store.getSnapshot().result.warnings, ['第 2 页有 1 张内嵌图片无法解码'])
+  assert.deepEqual(store.getSnapshot().selectedIds, ['page-2-image-5', 'page-1-ocr-page'])
+  assert.equal(store.getSnapshot().result.images[1].previewUrl, ocrPreview)
+  assert.deepEqual(revoked, [oldPreview])
+})
+
+test('下一批没有图片或被取消时仍保留当前批', async () => {
+  const store = createPdfTaskStore({ createObjectUrl: () => 'blob:keep', revokeObjectUrl: () => {} })
+  await store.start(pdfFile, async () => ({
+    pageCount: 1,
+    pages: [],
+    images: [{ id: 'old', isSmall: false, blob: new Blob(['old']) }],
+    warnings: [],
+    nextImageCursor: { pageNumber: 1, operatorIndex: 501, pageImageNumber: 500 },
+  }))
+  const pending = store.startNextImageBatch(async (_file, { signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true })
+  }))
+  store.cancel()
+  assert.equal(await pending, null)
+  assert.deepEqual(store.getSnapshot().result.images.map(image => image.id), ['old'])
+  await store.startNextImageBatch(async () => ({ images: [], nextImageCursor: null, warnings: ['第 1 页有 1 张内嵌图片无法解码'] }))
+  assert.deepEqual(store.getSnapshot().result.images.map(image => image.id), ['old'])
+  assert.equal(store.getSnapshot().result.nextImageCursor, null)
+  assert.deepEqual(store.getSnapshot().result.warnings, ['第 1 页有 1 张内嵌图片无法解码'])
+})
+
 test('PDF 后台任务只有主动取消或重置时才会中止', async () => {
   const revokedUrls = []
   const store = createPdfTaskStore({
@@ -360,4 +422,77 @@ test('文档压缩可主动取消', async () => {
   assert.equal(store.getSnapshot().compression.error, '')
   assert.equal(store.getSnapshot().compression.message, '已取消文档压缩')
   assert.equal(store.getSnapshot().exporting, '')
+})
+
+test('批量 PDF 压缩逐份处理，失败文件不会阻断后续文件', async () => {
+  const store = createPdfTaskStore()
+  const files = ['一.pdf', '坏.pdf', '三.pdf'].map(name => ({ name, size: 100, type: 'application/pdf' }))
+  const visited = []
+  const items = await store.startBatchCompression(files, 'small', async (file, { presetId, onProgress }) => {
+    visited.push(file.name)
+    assert.equal(presetId, 'small')
+    onProgress({ completed: 1, total: 1, percent: 100, stage: '完成' })
+    if (file.name === '坏.pdf') throw new Error('文件损坏')
+    return { blob: new Blob(['ok']), fileName: `${file.name}_压缩.pdf`, originalSize: 100, compressedSize: 2 }
+  })
+  assert.deepEqual(visited, files.map(file => file.name))
+  assert.deepEqual(items.map(item => item.status), ['done', 'error', 'done'])
+  assert.equal(store.getSnapshot().batchCompression.processing, false)
+  assert.match(store.getSnapshot().batchCompression.message, /成功 2 份，失败 1 份/)
+  assert.equal(store.getSnapshot().exporting, '')
+})
+
+test('批量 PDF 压缩可在处理中和完成后逐次追加文件', async () => {
+  const store = createPdfTaskStore()
+  const files = ['一.pdf', '二.pdf', '三.pdf'].map(name => ({ name, size: 100, type: 'application/pdf' }))
+  const visited = []
+  let finishFirst
+  const firstReady = new Promise(resolve => { finishFirst = resolve })
+  const compress = async file => {
+    visited.push(file.name)
+    if (file.name === '一.pdf') await firstReady
+    return { blob: new Blob([file.name]), fileName: `${file.name}_压缩.pdf`, originalSize: 100, compressedSize: 10 }
+  }
+
+  const pending = store.startBatchCompression([files[0]], 'balanced', compress)
+  await store.startBatchCompression([files[1]], 'balanced', compress)
+  assert.deepEqual(store.getSnapshot().batchCompression.items.map(item => item.status), ['processing', 'queued'])
+  finishFirst()
+  await pending
+  assert.deepEqual(visited, ['一.pdf', '二.pdf'])
+  assert.deepEqual(store.getSnapshot().batchCompression.items.map(item => item.status), ['done', 'done'])
+
+  await store.startBatchCompression([files[2]], 'small', compress)
+  assert.deepEqual(visited, ['一.pdf', '二.pdf', '三.pdf'])
+  assert.deepEqual(store.getSnapshot().batchCompression.items.map(item => item.status), ['done', 'done', 'done'])
+  assert.equal(store.getSnapshot().batchCompression.items[0].result.blob.size > 0, true)
+})
+
+test('批量 PDF 压缩切换页面后继续，取消时保留已完成结果', async () => {
+  const store = createPdfTaskStore()
+  const files = ['一.pdf', '二.pdf', '三.pdf'].map(name => ({ name, size: 100, type: 'application/pdf' }))
+  let secondStarted
+  const secondReady = new Promise(resolve => { secondStarted = resolve })
+  const visited = []
+  const pending = store.startBatchCompression(files, 'balanced', (file, { signal }) => {
+    visited.push(file.name)
+    if (file.name === '一.pdf') return Promise.resolve({ blob: new Blob(['ok']), fileName: '一_压缩.pdf', originalSize: 100, compressedSize: 2 })
+    secondStarted()
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true }))
+  })
+  await secondReady
+  assert.equal(await store.start(files[0], async () => { throw new Error('不应同时解析 PDF') }), null)
+  assert.equal(await store.startImageOcr([{ name: '照片.png' }], async () => { throw new Error('不应同时识别图片') }), null)
+  assert.equal(store.getSnapshot().batchCompression.processing, true)
+  store.reset()
+  assert.equal(store.getSnapshot().batchCompression.processing, true)
+  assert.equal(store.getSnapshot().exporting, 'compress-pdf-batch')
+  store.clearCompression()
+  assert.equal(store.getSnapshot().exporting, 'compress-pdf-batch')
+  store.cancelBatchCompression()
+  await pending
+  assert.deepEqual(visited, ['一.pdf', '二.pdf'])
+  assert.deepEqual(store.getSnapshot().batchCompression.items.map(item => item.status), ['done', 'cancelled', 'cancelled'])
+  assert.equal(store.getSnapshot().batchCompression.items[0].result.blob.size, 2)
+  assert.match(store.getSnapshot().batchCompression.message, /保留 1 份已完成文件/)
 })
