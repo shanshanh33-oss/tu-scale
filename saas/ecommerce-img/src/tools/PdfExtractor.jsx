@@ -761,7 +761,7 @@ export default function PdfExtractor({ navigate }) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-gray-900">批量 PDF 压缩</h3>
-                <p className="mt-1 text-xs leading-5 text-gray-500">一次选择多份 PDF，按上方强度逐份压缩；完成后可单独下载或打包为 ZIP。</p>
+                <p className="mt-1 text-xs leading-5 text-gray-500">可一次选择多份，也可逐次添加 PDF；按上方强度逐份压缩，完成后单独下载或打包 ZIP。</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {batchCompression.processing ? (
@@ -771,9 +771,9 @@ export default function PdfExtractor({ navigate }) {
                   <button type="button" disabled={busy || batchZipBusy} onClick={() => pdfTaskStore.clearBatchCompression()}
                     className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50">清空批量结果</button>
                 ) : null}
-                <button type="button" disabled={busy || batchZipBusy} onClick={() => batchCompressionInputRef.current?.click()}
+                <button type="button" disabled={(busy && !batchCompression.processing) || batchZipBusy} onClick={() => batchCompressionInputRef.current?.click()}
                   className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
-                  选择多份 PDF
+                  {batchCompression.items.length ? '继续添加 PDF' : '选择 PDF 文件'}
                 </button>
               </div>
             </div>
@@ -782,10 +782,10 @@ export default function PdfExtractor({ navigate }) {
               onDrop={(event) => {
                 event.preventDefault()
                 setBatchCompressionDragOver(false)
-                if (!busy && !batchZipBusy && event.dataTransfer.files?.length) handleBatchCompression(event.dataTransfer.files)
+                if ((!busy || batchCompression.processing) && !batchZipBusy && event.dataTransfer.files?.length) handleBatchCompression(event.dataTransfer.files)
               }}
               className={`mt-3 rounded-lg border border-dashed px-3 py-3 text-center text-xs ${batchCompressionDragOver ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-indigo-200 bg-white text-gray-500'}`}>
-              也可以把多份 PDF 拖到这里
+              也可以把 PDF 一份一份拖到这里，已添加的文件会保留
             </div>
             {batchCompression.items.length > 0 && (
               <>

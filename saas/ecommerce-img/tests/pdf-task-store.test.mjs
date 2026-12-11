@@ -442,6 +442,32 @@ test('批量 PDF 压缩逐份处理，失败文件不会阻断后续文件', asy
   assert.equal(store.getSnapshot().exporting, '')
 })
 
+test('批量 PDF 压缩可在处理中和完成后逐次追加文件', async () => {
+  const store = createPdfTaskStore()
+  const files = ['一.pdf', '二.pdf', '三.pdf'].map(name => ({ name, size: 100, type: 'application/pdf' }))
+  const visited = []
+  let finishFirst
+  const firstReady = new Promise(resolve => { finishFirst = resolve })
+  const compress = async file => {
+    visited.push(file.name)
+    if (file.name === '一.pdf') await firstReady
+    return { blob: new Blob([file.name]), fileName: `${file.name}_压缩.pdf`, originalSize: 100, compressedSize: 10 }
+  }
+
+  const pending = store.startBatchCompression([files[0]], 'balanced', compress)
+  await store.startBatchCompression([files[1]], 'balanced', compress)
+  assert.deepEqual(store.getSnapshot().batchCompression.items.map(item => item.status), ['processing', 'queued'])
+  finishFirst()
+  await pending
+  assert.deepEqual(visited, ['一.pdf', '二.pdf'])
+  assert.deepEqual(store.getSnapshot().batchCompression.items.map(item => item.status), ['done', 'done'])
+
+  await store.startBatchCompression([files[2]], 'small', compress)
+  assert.deepEqual(visited, ['一.pdf', '二.pdf', '三.pdf'])
+  assert.deepEqual(store.getSnapshot().batchCompression.items.map(item => item.status), ['done', 'done', 'done'])
+  assert.equal(store.getSnapshot().batchCompression.items[0].result.blob.size > 0, true)
+})
+
 test('批量 PDF 压缩切换页面后继续，取消时保留已完成结果', async () => {
   const store = createPdfTaskStore()
   const files = ['一.pdf', '二.pdf', '三.pdf'].map(name => ({ name, size: 100, type: 'application/pdf' }))

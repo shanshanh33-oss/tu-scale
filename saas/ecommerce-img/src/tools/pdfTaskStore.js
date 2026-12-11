@@ -366,15 +366,30 @@ export const createPdfTaskStore = ({
       update({ batchCompression: { ...snapshot.batchCompression, error: '请只选择 PDF 文件', message: '' } })
       return null
     }
-    if (snapshot.parsing || snapshot.ocrRunning || snapshot.exporting || snapshot.compression.processing || snapshot.conversion.processing) {
-      update({ batchCompression: { ...snapshot.batchCompression, error: '请等待当前任务完成后再批量压缩', message: '' } })
-      return null
-    }
     if (typeof runCompression !== 'function') {
       update({ batchCompression: { ...snapshot.batchCompression, error: 'PDF 压缩器未正确加载', message: '' } })
       return null
     }
+    if (snapshot.batchCompression.processing) {
+      if (activeBatchCompressionController?.signal.aborted) {
+        update({ batchCompression: { ...snapshot.batchCompression, error: '正在取消批量压缩，请稍后添加', message: '' } })
+        return null
+      }
+      const startIndex = snapshot.batchCompression.items.length
+      update({ batchCompression: {
+        ...snapshot.batchCompression,
+        items: [...snapshot.batchCompression.items, ...sourceFiles.map((file, index) => ({ id: startIndex + index, file, status: 'queued', result: null, error: '' }))],
+        error: '',
+        message: `已加入 ${sourceFiles.length} 份 PDF，当前任务完成后继续处理`,
+      } })
+      return snapshot.batchCompression.items
+    }
+    if (snapshot.parsing || snapshot.ocrRunning || snapshot.exporting || snapshot.compression.processing || snapshot.conversion.processing) {
+      update({ batchCompression: { ...snapshot.batchCompression, error: '请等待当前任务完成后再批量压缩', message: '' } })
+      return null
+    }
 
+    const startIndex = snapshot.batchCompression.items.length
     activeBatchCompressionRunId += 1
     const runId = activeBatchCompressionRunId
     const controller = new AbortController()
@@ -382,10 +397,10 @@ export const createPdfTaskStore = ({
     update({
       exporting: 'compress-pdf-batch',
       batchCompression: {
-        items: sourceFiles.map((file, index) => ({ id: index, file, status: 'queued', result: null, error: '' })),
+        items: [...snapshot.batchCompression.items, ...sourceFiles.map((file, index) => ({ id: startIndex + index, file, status: 'queued', result: null, error: '' }))],
         processing: true,
         presetId,
-        currentIndex: -1,
+        currentIndex: startIndex - 1,
         progress: INITIAL_COMPRESSION_PROGRESS,
         error: '',
         message: '正在浏览器本地逐份压缩，可切换到 TU Scale 其他页面',
@@ -393,8 +408,9 @@ export const createPdfTaskStore = ({
     })
 
     let cancelled = false
-    for (let index = 0; index < sourceFiles.length; index += 1) {
+    for (let index = startIndex; index < snapshot.batchCompression.items.length; index += 1) {
       if (controller.signal.aborted || activeBatchCompressionRunId !== runId) { cancelled = true; break }
+      const currentFile = snapshot.batchCompression.items[index].file
       update({
         batchCompression: {
           ...snapshot.batchCompression,
@@ -404,7 +420,7 @@ export const createPdfTaskStore = ({
         },
       })
       try {
-        const result = await runCompression(sourceFiles[index], {
+        const result = await runCompression(currentFile, {
           presetId,
           signal: controller.signal,
           onProgress: progress => {
