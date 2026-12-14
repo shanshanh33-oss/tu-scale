@@ -8,3 +8,38 @@
 .animate-fade-in {
   animation: fade-in 0.3s ease-out;
 }
+
+/* Keep the TU Scale navigation beside the title at desktop/tablet widths. */
+@media (min-width: 480px) {
+  header > div.max-w-6xl {
+    flex-wrap: nowrap !important;
+  }
+  header > div.max-w-6xl > div.flex-col {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-right: 0 !important;
+  }
+  header nav[aria-label] {
+    order: 0 !important;
+    flex: 0 1 auto;
+    width: auto !important;
+    max-width: min(48vw, 650px) !important;
+    padding-top: 0 !important;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 480px) and (max-width: 900px) {
+  header > div.max-w-6xl > img {
+    max-height: 48px;
+  }
+  header > div.max-w-6xl h1 {
+    white-space: normal;
+    overflow: visible;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  header nav[aria-label] {
+    max-width: 42vw !important;
+  }
+}
