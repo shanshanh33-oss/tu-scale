@@ -68,11 +68,15 @@ export const revokeObjectUrl = (url) => {
 
 const ANALYTICS_VISITOR_KEY = 'tuscale_visitor_id'
 const ANALYTICS_SESSION_KEY = 'tuscale_session_id'
-const ANALYTICS_BATCH_SIZE = 5
-const ANALYTICS_FLUSH_DELAY = 1200
-let analyticsQueue = []
-let analyticsFlushTimer = null
-let analyticsListenersReady = false
+// One result per tool and outcome per page load, even for large batches.
+const resultKinds = new Map([
+  ['process_success', 'success'],
+  ['batch_item_success', 'success'],
+  ['pdf_process_success', 'success'],
+  ['process_error', 'error'],
+  ['batch_item_error', 'error'],
+])
+const reportedResults = new Set()
 
 const isLocalAnalyticsEnvironment = () => {
   if (typeof window === 'undefined') return false
@@ -127,65 +131,38 @@ const getTrafficSource = () => {
   return 'external'
 }
 
-const sendAnalyticsEvents = (events, useBeacon = false) => {
-  if (typeof window === 'undefined') return
-  const payload = JSON.stringify({ events })
+export const trackEvent = (event, data = {}) => {
+  if (typeof window === 'undefined' || isLocalAnalyticsEnvironment()) return
+  const kind = resultKinds.get(event)
+  if (!kind && event !== 'exported_image' && event !== 'pdf_export_success') return
+
+  const tool = data.tool || inferTool()
+  if (kind) {
+    const key = `${tool}:${kind}`
+    if (reportedResults.has(key)) return
+    reportedResults.add(key)
+  }
+
+  // Send sparse events individually so the KV log metadata stays small.
   try {
-    if (useBeacon && navigator.sendBeacon) {
-      const blob = new Blob([payload], { type: 'application/json' })
-      navigator.sendBeacon('/api/track', blob)
-      return
+    const item = {
+      event,
+      eventId: data.eventId || createAnalyticsId('e'),
+      data: {
+        source: getTrafficSource(),
+        ...data,
+        tool,
+        ...getAnalyticsIdentity(),
+      },
     }
     fetch('/api/track', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: payload,
+      body: JSON.stringify({ events: [item] }),
       keepalive: true,
     }).catch(() => {})
   } catch {
     // Analytics should never interrupt image processing.
-  }
-}
-
-const flushAnalytics = (useBeacon = false) => {
-  if (analyticsFlushTimer) {
-    clearTimeout(analyticsFlushTimer)
-    analyticsFlushTimer = null
-  }
-  if (!analyticsQueue.length) return
-  const events = analyticsQueue
-  analyticsQueue = []
-  sendAnalyticsEvents(events, useBeacon)
-}
-
-const ensureAnalyticsFlushListeners = () => {
-  if (analyticsListenersReady || typeof window === 'undefined') return
-  analyticsListenersReady = true
-  window.addEventListener('pagehide', () => flushAnalytics(true))
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flushAnalytics(true)
-  })
-}
-
-export const trackEvent = (event, data = {}) => {
-  if (typeof window === 'undefined' || isLocalAnalyticsEnvironment()) return
-  ensureAnalyticsFlushListeners()
-  analyticsQueue.push({
-    event,
-    eventId: data.eventId || createAnalyticsId('e'),
-    data: {
-      tool: inferTool(),
-      source: getTrafficSource(),
-      ...data,
-      ...getAnalyticsIdentity(),
-    },
-  })
-  if (analyticsQueue.length >= ANALYTICS_BATCH_SIZE) {
-    flushAnalytics()
-    return
-  }
-  if (!analyticsFlushTimer) {
-    analyticsFlushTimer = setTimeout(() => flushAnalytics(), ANALYTICS_FLUSH_DELAY)
   }
 }
 
