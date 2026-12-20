@@ -904,11 +904,11 @@ export default function BackgroundTool({ navigate, preserveOriginalFileName = fa
 
   return (
     <div className="min-h-screen bg-gray-50/80 text-slate-950">
-      <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-3 sticky top-0 z-10 shadow-sm">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-3 sm:gap-4">
-          <img src="/logo.png" alt="TU Scale" className="h-16 sm:h-18 w-auto shrink-0" />
+      <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-1 sticky top-0 z-10 shadow-sm">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
+          <img src="/logo.png" alt="TU Scale" className="h-12 w-auto shrink-0 sm:h-16 lg:h-20 xl:h-22" />
           <div className="flex flex-col min-w-0 mr-auto justify-center">
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - 商品图规范化</h1>
+            <p className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - 商品图规范化</p>
             <p className="mt-2 text-xs sm:text-sm font-semibold text-gray-400 leading-none">白底、留白、尺寸统一</p>
           </div>
           <ToolNavigation active="product-image" navigate={navigate} />

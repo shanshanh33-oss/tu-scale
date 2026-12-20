@@ -9,43 +9,53 @@
   animation: fade-in 0.3s ease-out;
 }
 
-/* Keep the TU Scale navigation beside the title at desktop/tablet widths. */
-@media (min-width: 480px) {
+/* Keep the brand and history on one row. Give narrow screens a full navigation row. */
+header > div.max-w-6xl > div.flex-col {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+header > div.max-w-6xl > div.flex-col > p:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+header > div.max-w-6xl > div.flex-col > p + p {
+  margin-top: 0.25rem;
+  line-height: 1.35;
+}
+@media (max-width: 639px) {
+  header nav[aria-label] {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-top: 0;
+  }
+  header nav[aria-label] a {
+    padding-inline: 0.5rem;
+  }
+  header > div.max-w-6xl > div.flex-col > p:first-child {
+    font-size: 0.875rem;
+  }
+}
+@media (min-width: 1024px) {
   header > div.max-w-6xl {
-    flex-wrap: nowrap !important;
-  }
-  header > div.max-w-6xl > div.flex-col {
-    flex: 1 1 auto;
-    min-width: 0;
-    margin-right: 0 !important;
+    flex-wrap: nowrap;
   }
   header nav[aria-label] {
-    order: 0 !important;
-    flex: 0 1 auto;
-    width: auto !important;
-    max-width: min(48vw, 650px) !important;
-    padding-top: 0 !important;
-    white-space: nowrap;
+    order: 0;
+    width: auto;
+    padding-top: 0;
   }
 }
 
-@media (min-width: 480px) and (max-width: 900px) {
-  header > div.max-w-6xl > img {
-    max-height: 48px;
+/* Keep helper copy readable on white, gray and tinted panels. */
+@layer utilities {
+  :is(.text-gray-300, .text-gray-400, .text-gray-500, .text-slate-400, .text-slate-500):where(:not(svg, input)) {
+    color: var(--color-slate-600);
   }
-  header > div.max-w-6xl h1 {
-    white-space: normal;
-    overflow: visible;
-    font-size: 14px;
-    line-height: 1.2;
+  input::placeholder, textarea::placeholder {
+    color: var(--color-slate-600);
+    opacity: 1;
   }
-  header nav[aria-label] {
-    max-width: 42vw !important;
-  }
-}
-
-@media (max-width: 479px) {
-  header > div.max-w-6xl > img {
-    max-height: 40px;
-  }
+  .text-red-500:where(:not(svg)) { color: var(--color-red-700); }
+  .text-amber-600:where(:not(svg)) { color: var(--color-amber-800); }
+  .text-emerald-600:where(:not(svg)) { color: var(--color-emerald-800); }
 }

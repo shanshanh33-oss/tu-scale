@@ -495,6 +495,7 @@ export default function PdfExtractor({ navigate, historyEnabled, onOpenHistory }
     <div className="min-h-screen bg-gray-50/80 text-gray-950">
       <ToolHeader navigate={navigate} historyEnabled={historyEnabled} onOpenHistory={onOpenHistory} />
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 pb-24">
+        <h1 className="text-xl font-bold tracking-tight text-gray-900">PDF/PPT 压缩、转换与文字提取</h1>
         <section className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3">
           <p className="text-sm font-semibold text-indigo-800">PDF、PPTX 与图片都在浏览器本地处理，文件不会上传服务器</p>
           <p className="mt-1 text-xs leading-5 text-indigo-600">任务可在切换 TU Scale 页面或浏览器标签后继续；如果浏览器冻结、关闭或刷新此标签页，任务会暂停或结束。</p>
@@ -1299,11 +1300,11 @@ export default function PdfExtractor({ navigate, historyEnabled, onOpenHistory }
 
 function ToolHeader({ navigate, historyEnabled, onOpenHistory }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 py-3 shadow-sm backdrop-blur-sm sm:px-6">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 sm:gap-4">
-        <img src="/logo.png" alt="TU Scale" className="h-16 w-auto shrink-0 sm:h-18" />
+    <header className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 py-1 shadow-sm backdrop-blur-sm sm:px-6">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 sm:gap-3">
+        <img src="/logo.png" alt="TU Scale" className="h-12 w-auto shrink-0 sm:h-16 lg:h-20 xl:h-22" />
         <div className="mr-auto flex min-w-0 flex-col justify-center">
-          <h1 className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - PDF/PPT</h1>
+          <p className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - PDF/PPT</p>
           <p className="mt-2 text-xs font-semibold leading-none text-gray-400 sm:text-sm">文档压缩、PDF 提取与批量图片识别，全部本地处理</p>
         </div>
         <ToolNavigation active="pdf" navigate={navigate} />
