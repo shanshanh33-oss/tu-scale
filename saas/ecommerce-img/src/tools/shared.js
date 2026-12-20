@@ -76,7 +76,7 @@ const resultKinds = new Map([
   ['process_error', 'error'],
   ['batch_item_error', 'error'],
 ])
-const reportedResults = new Set()
+const reportedResults = new Map()
 
 const isLocalAnalyticsEnvironment = () => {
   if (typeof window === 'undefined') return false
@@ -131,39 +131,65 @@ const getTrafficSource = () => {
   return 'external'
 }
 
+const visitDayKey = 'tuscale_last_visit_day'
+const chinaDay = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
+
+const recordVisit = async () => {
+  const day = chinaDay()
+  if (localStorage.getItem(visitDayKey) === day) return
+  const identity = getAnalyticsIdentity()
+  if (!identity.visitorId) return
+  // Reserve before sending so refreshes and route changes share one visit.
+  localStorage.setItem(visitDayKey, day)
+  try {
+    const response = await sendEvent('page_view', {}, identity)
+    if (response.ok && (await response.json()).ok) return
+  } catch {
+    // Retry on a later visit, never in a background loop.
+  }
+  if (localStorage.getItem(visitDayKey) === day) localStorage.removeItem(visitDayKey)
+}
+
 export const trackEvent = (event, data = {}) => {
   if (typeof window === 'undefined' || isLocalAnalyticsEnvironment()) return
+  if (event === 'page_view') {
+    const locks = window.navigator?.locks
+    const visit = locks ? locks.request(visitDayKey, recordVisit) : recordVisit()
+    return visit.catch(() => {})
+  }
   const kind = resultKinds.get(event)
   if (!kind && event !== 'exported_image' && event !== 'pdf_export_success') return
 
   const tool = data.tool || inferTool()
   if (kind) {
     const key = `${tool}:${kind}`
-    if (reportedResults.has(key)) return
-    reportedResults.add(key)
+    const day = chinaDay()
+    if (reportedResults.get(key) === day) return
+    reportedResults.set(key, day)
   }
 
+  sendEvent(event, data, getAnalyticsIdentity()).catch(() => {})
+}
+
+const sendEvent = async (event, data, identity) => {
+  const tool = data.tool || inferTool()
   // Send sparse events individually so the KV log metadata stays small.
-  try {
-    const item = {
-      event,
-      eventId: data.eventId || createAnalyticsId('e'),
-      data: {
-        source: getTrafficSource(),
-        ...data,
-        tool,
-        ...getAnalyticsIdentity(),
-      },
-    }
-    fetch('/api/track', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ events: [item] }),
-      keepalive: true,
-    }).catch(() => {})
-  } catch {
-    // Analytics should never interrupt image processing.
+  const item = {
+    event,
+    eventId: data.eventId || createAnalyticsId('e'),
+    data: {
+      source: getTrafficSource(),
+      ...data,
+      tool,
+      ...identity,
+    },
   }
+  return fetch('/api/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ events: [item] }),
+    keepalive: true,
+  })
 }
 
 export const fitSize = (sourceW, sourceH, targetW, targetH, mode = 'contain', focus = 'center') => {

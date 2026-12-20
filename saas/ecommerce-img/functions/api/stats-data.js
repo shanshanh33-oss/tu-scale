@@ -83,6 +83,11 @@ const hashVisitorIds = async (day, ids) => {
   }))
 }
 
+const usageEvents = new Set([
+  'process_success', 'process_error', 'batch_item_success', 'batch_item_error',
+  'exported_image', 'pdf_process_success', 'pdf_export_success',
+])
+
 const addEvent = (summary, item) => {
   const event = normalizeEvent(String(item?.event || ''))
   if (!event) return
@@ -96,6 +101,7 @@ const addEvent = (summary, item) => {
 
   if (visitorId) {
     summary.visitors.push(visitorId)
+    if (usageEvents.has(event)) summary.users.add(visitorId)
     summary.toolVisitors[tool].push(visitorId)
   }
 
@@ -120,6 +126,7 @@ const createSummary = () => ({
   totals: createEmptyMetrics(),
   tools: createToolBreakdown(),
   visitors: [],
+  users: new Set(),
   toolVisitors: Object.fromEntries(TOOLS.map((tool) => [tool, []])),
   eventLogCount: 0,
   legacyReadCount: 0,
@@ -137,6 +144,7 @@ const mergeSummary = (target, source) => {
     })
     target.toolVisitors[tool].push(...(source.toolVisitors?.[tool] || []))
   })
+  source.users.forEach(id => target.users.add(id))
   target.visitors.push(...(source.visitors || []))
   target.eventLogCount += source.eventLogCount || 0
   target.legacyReadCount += source.legacyReadCount || 0
@@ -148,7 +156,7 @@ const mergeSummary = (target, source) => {
   })
 }
 
-const toPublicSummary = async (day, summary) => {
+const toPublicSummary = async (day, summary, live = false) => {
   const visitorKeys = await hashVisitorIds(day, summary.visitors)
   const toolVisitorKeys = Object.fromEntries(await Promise.all(TOOLS.map(async (tool) => [
     tool,
@@ -164,6 +172,8 @@ const toPublicSummary = async (day, summary) => {
     totals: summary.totals,
     tools: summary.tools,
     visitorKeys,
+    activeUsers: summary.users.size,
+    ...(live ? { activeKeys: await hashVisitorIds(day, [...summary.users]) } : {}),
     toolVisitorKeys,
     eventLogCount: summary.eventLogCount,
     legacyReadCount: summary.legacyReadCount,
@@ -292,7 +302,7 @@ export async function onRequestGet(context) {
         status: 'collecting',
         complete: page.complete,
         cursor: page.cursor,
-        summary: await toPublicSummary(day, page.summary),
+        summary: await toPublicSummary(day, page.summary, true),
       })
     } catch (error) {
       console.error('Stats live event read failed', error)

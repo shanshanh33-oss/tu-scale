@@ -225,3 +225,61 @@ test('statistics dashboard exposes the completed metrics and valid client script
   assert.ok(script)
   assert.doesNotThrow(() => new vm.Script(script))
 })
+
+test('visitors and tool users are distinct across chunks and finalized days', async () => {
+  const kv = new FakeKv(1)
+  for (const offset of [0, 1]) {
+    const day = chinaDay(offset)
+    for (const [index, event] of ['page_view', 'process_error', 'exported_image', 'pdf_process_success'].entries()) {
+      const visitorId = ['v_browsing', 'v_activeone', 'v_activeone', 'v_activetwo'][index]
+      await kv.put('event:' + day + ':' + index, JSON.stringify({ event, visitorId }))
+    }
+    let cursor = ''
+    const active = new Set()
+    const visitors = new Set()
+    do {
+      const data = await (await readStats(statsContext(kv, day, cursor))).json()
+      const summary = data.summary
+      if (offset) {
+        assert.equal(summary.activeUsers, 2)
+        assert.equal(summary.totals.unique_visitor, 3)
+        assert.equal(summary.activeKeys, undefined)
+      } else {
+        summary.activeKeys.forEach(key => active.add(key))
+        summary.visitorKeys.forEach(key => visitors.add(key))
+      }
+      assert.doesNotMatch(JSON.stringify(summary), /v_active/)
+      cursor = data.cursor
+    } while (cursor)
+    if (!offset) {
+      assert.equal(active.size, 2)
+      assert.equal(visitors.size, 3)
+    }
+  }
+  const old = chinaDay(2)
+  await kv.put('daily-summary:' + old, JSON.stringify({ totals: { unique_visitor: 10 } }))
+  const data = await (await readStats(statsContext(kv, old))).json()
+  assert.equal(data.summary.activeUsers, undefined)
+  assert.equal(data.summary.totals.unique_visitor, 10)
+})
+
+test('dashboard deduplicates active users across live pages and marks missing historical counts', async () => {
+  const response = await renderStats(statsContext(new FakeKv(), chinaDay()))
+  const script = (await response.text()).match(/<script>([\s\S]*?)<\/script>/)[1]
+  const nodes = {}
+  const document = { getElementById: id => nodes[id] ??= { addEventListener() {} } }
+  const chunks = [
+    { cursor: 'next', summary: { visitorKeys: ['a', 'b'], activeKeys: ['a'] } },
+    { summary: { visitorKeys: ['a'], activeKeys: ['a'] } },
+    { summary: { visitorKeys: ['c'] } },
+  ]
+  await vm.runInNewContext(script, {
+    Date: class extends Date { static now() { return Date.parse('2026-06-29T04:00:00Z') } },
+    document, window: { location: { search: '' } }, URLSearchParams,
+    fetch: async () => ({ json: async () => ({ ok: true, ...chunks.shift() }) }),
+  })
+  assert.equal(nodes.status.textContent, '统计正常')
+  assert.match(nodes.metrics.innerHTML, /今日独立访客<\/span><strong>2/)
+  assert.match(nodes.metrics.innerHTML, /今日使用人数<\/span><strong>1/)
+  assert.match(nodes.dayRows.innerHTML, /<b>—<\/b>/)
+})

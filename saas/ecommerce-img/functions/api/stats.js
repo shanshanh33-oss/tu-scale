@@ -600,15 +600,15 @@ const renderStatsShell = () => `<!doctype html>
       <div class="table-wrap"><table><thead><tr><th>版本</th><th>累计事件</th><th>今日事件</th></tr></thead><tbody id="editionRows"></tbody></table></div>
     </section>
     <section>
-      <div class="section-head"><h2>功能使用情况</h2><p>按图片放大、图片压缩、商品图规范化和反馈联系拆分。</p></div>
-      <div class="table-wrap"><table><thead><tr><th>功能</th><th>累计独立访客</th><th>今日独立访客</th><th>上传 累计/今日</th><th>成功 累计/今日</th><th>首次导出 累计/今日</th></tr></thead><tbody id="toolRows"></tbody></table></div>
+      <div class="section-head"><h2>功能使用情况</h2><p>各工具仅记录每日入口或处理、导出事件。上传、点击及下载操作仅供查看历史记录。</p></div>
+      <div class="table-wrap"><table><thead><tr><th>功能</th><th>累计访问人次</th><th>今日独立访客</th><th>上传 累计/今日</th><th>成功 累计/今日</th><th>首次导出 累计/今日</th></tr></thead><tbody id="toolRows"></tbody></table></div>
     </section>
     <section>
       <div class="section-head"><h2>PDF / OCR / PPT 使用情况</h2><p>只统计匿名操作次数，不记录文件内容、文字或文件名。</p></div>
-      <div class="table-wrap"><table><thead><tr><th>累计独立访客</th><th>今日独立访客</th><th>页面浏览 累计/今日</th><th>上传任务 累计/今日</th><th>处理成功 累计/今日</th><th>导出成功 累计/今日</th></tr></thead><tbody id="pdfToolRows"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>累计访问人次</th><th>今日独立访客</th><th>页面浏览 累计/今日</th><th>上传任务 累计/今日</th><th>处理成功 累计/今日</th><th>导出成功 累计/今日</th></tr></thead><tbody id="pdfToolRows"></tbody></table></div>
     </section>
     <section>
-      <div class="section-head"><h2>图片放大内部功能点击</h2><p>开关类只在用户主动开启时计数，关闭不重复计数。</p></div>
+      <div class="section-head"><h2>图片放大内部功能点击</h2><p>新版已停用点击统计，仅保留历史数据。</p></div>
       <div class="table-wrap"><table><thead><tr><th>功能</th><th>累计启用/点击</th><th>今日启用/点击</th></tr></thead><tbody id="featureRows"></tbody></table></div>
     </section>
     <section>
@@ -616,8 +616,8 @@ const renderStatsShell = () => `<!doctype html>
       <div class="table-wrap"><table><thead><tr><th>指标</th><th>分布</th></tr></thead><tbody id="businessRows"></tbody></table></div>
     </section>
     <section>
-      <div class="section-head"><h2>自 2026-06-28 起</h2><p>独立访客是全站去重来访；浏览事件仅作参考。</p></div>
-      <div class="table-wrap"><table><thead><tr><th>日期</th><th>浏览事件（参考）</th><th>独立访客</th><th>访问会话</th><th>上传图片</th><th>处理成功</th><th>成功下载操作</th><th>首次导出图片</th><th>旧口径导出</th></tr></thead><tbody id="dayRows"></tbody></table></div>
+      <div class="section-head"><h2>自 2026-06-28 起</h2><p>访客按北京时间、同一域名和浏览器每日去重。使用人数统计处理成功、失败或导出过的访客。2026 年 12 月 17 日晚至恢复统计前漏记纯浏览，恢复当天数据不完整。旧汇总缺失项显示 —。</p></div>
+      <div class="table-wrap"><table><thead><tr><th>日期</th><th>独立访客</th><th>使用人数</th><th>处理成功记录</th><th>首次导出图片</th><th>浏览事件</th><th>历史会话</th><th>历史上传</th><th>历史下载</th><th>旧口径导出</th></tr></thead><tbody id="dayRows"></tbody></table></div>
     </section>
     <section>
       <div class="section-head"><h2>事件明细</h2><p>给调试和判断功能使用情况时看。</p></div>
@@ -659,6 +659,12 @@ const renderStatsShell = () => `<!doctype html>
     const card = (label, value, hint) => '<article class="metric-card"><span>' + label + '</span><strong>' + fmt(value) + '</strong><small>' + hint + '</small></article>';
 
     const mergeChunk = (day, chunk) => {
+      if (Array.isArray(chunk.activeKeys)) {
+        day.activeKeys.push(...chunk.activeKeys);
+        day.activeUsers = uniq(day.activeKeys);
+      } else if (Number.isInteger(chunk.activeUsers)) {
+        day.activeUsers = chunk.activeUsers;
+      }
       addMetrics(day, chunk.totals);
       addTools(day.tools, chunk.tools);
       day.eventLogCount += chunk.eventLogCount || 0;
@@ -670,7 +676,7 @@ const renderStatsShell = () => `<!doctype html>
     };
 
     const loadDay = async (name, onProgress) => {
-      const day = { day: name, ...emptyMetrics(), tools: emptyTools(), business: emptyBusiness(), visitors: [], toolVisitors: Object.fromEntries(TOOLS.map((tool) => [tool, []])), eventLogCount: 0, legacyReadCount: 0, metadataReadCount: 0, settlementStatus: 'pending' };
+      const day = { day: name, ...emptyMetrics(), tools: emptyTools(), business: emptyBusiness(), visitors: [], activeKeys: [], toolVisitors: Object.fromEntries(TOOLS.map((tool) => [tool, []])), eventLogCount: 0, legacyReadCount: 0, metadataReadCount: 0, settlementStatus: 'pending' };
       let cursor = '';
       do {
         const headers = STATS_TOKEN ? { Authorization: 'Bearer ' + STATS_TOKEN } : {};
@@ -698,12 +704,12 @@ const renderStatsShell = () => `<!doctype html>
       const exportedToday = today.exported_image || 0;
       const exportedTotal = totals.exported_image || 0;
       document.getElementById('metrics').innerHTML = [
-        card('今日独立访客', today.unique_visitor, '实时汇总 · 访问会话 ' + fmt(today.session_start)),
-        card('今天上传', today.image_uploaded, '实时汇总 · 处理成功 ' + fmt(sum(today, ['process_success', 'batch_item_success']))),
-        card('今天首次导出图片', exportedToday, '实时汇总 · 成功下载操作 ' + fmt(today.download_success)),
-        card('累计独立访客', totals.unique_visitor, '累计会话 ' + fmt(totals.session_start)),
-        card('累计上传', totals.image_uploaded, '成功处理 ' + fmt(processedTotal)),
-        card('累计首次导出图片', exportedTotal, '成功下载操作 ' + fmt(totals.download_success)),
+        card('今日独立访客', today.unique_visitor, '同一浏览器每天计一次'),
+        card('今日使用人数', today.activeUsers, '处理或导出过的独立访客'),
+        card('今天首次导出图片', exportedToday, '按处理结果去重'),
+        card('累计访问人次', totals.unique_visitor, '逐日独立访客相加'),
+        card('累计处理成功记录', processedTotal, '精简后每页各工具仅记首次成功'),
+        card('累计首次导出图片', exportedTotal, '含 ZIP 内图片'),
       ].join('');
 
       const editions = ['desktop', 'mobile'];
@@ -726,8 +732,7 @@ const renderStatsShell = () => `<!doctype html>
       }).join('');
 
       const recent = [...days].reverse();
-      const visitMax = Math.max(1, ...days.map((day) => day.page_view || 0));
-      const uploadMax = Math.max(1, ...days.map((day) => day.image_uploaded || 0));
+      const visitMax = Math.max(1, ...days.map((day) => day.unique_visitor || 0));
       const exportMax = Math.max(1, ...days.map((day) => day.exported_image || 0));
       document.getElementById('dayRows').innerHTML = recent.map((day) => {
         const processed = sum(day, ['process_success', 'batch_item_success']);
@@ -735,7 +740,7 @@ const renderStatsShell = () => `<!doctype html>
         const legacyExported = sum(day, ['download', 'download_zip']);
         const anomaly = ANOMALOUS_DAYS[day.day] ? '<span class="anomaly">' + ANOMALOUS_DAYS[day.day] + '</span>' : '';
         const settlement = day.settlementStatus === 'collecting' ? '<span class="anomaly">当天实时汇总</span>' : (day.settlementStatus === 'pending' ? '<span class="anomaly">等待历史汇总</span>' : '');
-        return '<tr><td>' + day.day + anomaly + settlement + '</td><td><b>' + fmt(day.page_view) + '</b>' + bar(day.page_view, visitMax) + '</td><td><b>' + fmt(day.unique_visitor) + '</b></td><td><b>' + fmt(day.session_start) + '</b></td><td><b>' + fmt(day.image_uploaded) + '</b>' + bar(day.image_uploaded, uploadMax) + '</td><td><b>' + fmt(processed) + '</b></td><td><b>' + fmt(day.download_success) + '</b></td><td><b>' + fmt(exported) + '</b>' + bar(exported, exportMax) + '</td><td><b>' + fmt(legacyExported) + '</b></td></tr>';
+        return '<tr><td>' + day.day + anomaly + settlement + '</td><td><b>' + fmt(day.unique_visitor) + '</b>' + bar(day.unique_visitor, visitMax) + '</td><td><b>' + (day.activeUsers == null ? '—' : fmt(day.activeUsers)) + '</b></td><td><b>' + fmt(processed) + '</b></td><td><b>' + fmt(exported) + '</b>' + bar(exported, exportMax) + '</td><td>' + fmt(day.page_view) + '</td><td>' + fmt(day.session_start) + '</td><td>' + fmt(day.image_uploaded) + '</td><td>' + fmt(day.download_success) + '</td><td><b>' + fmt(legacyExported) + '</b></td></tr>';
       }).join('');
 
       document.getElementById('eventRows').innerHTML = EVENTS.map((event) => '<tr><td>' + (LABELS[event] || event) + '</td><td>' + event + '</td><td><b>' + fmt(totals[event]) + '</b></td><td>' + fmt(today[event]) + '</td></tr>').join('');
@@ -744,7 +749,7 @@ const renderStatsShell = () => `<!doctype html>
       const metadataReads = days.reduce((total, day) => total + day.metadataReadCount, 0);
       const finalizedDays = days.filter((day) => day.settlementStatus === 'finalized').length;
       const pendingDays = days.filter((day) => day.settlementStatus === 'pending').length;
-      document.getElementById('note').textContent = '口径说明：图片放大内部功能使用固定匿名标识汇总；开关类只在用户主动开启时计数，关闭不计数。当天事件实时分页汇总，过往日期在首次查看时自动补算并保存每日汇总。当前已结算 ' + fmt(finalizedDays) + ' 天，等待历史汇总 ' + fmt(pendingDays) + ' 天。成功下载操作只在浏览器成功生成下载内容后记录；首次导出图片按同一处理结果去重。download/download_zip 是旧版点击口径，仅供历史参考。已汇总原始日志 ' + fmt(eventLogs) + ' 条，其中旧格式 ' + fmt(legacyReads) + ' 条，新格式 ' + fmt(metadataReads) + ' 条。接口只返回按天散列的访客键，不返回原始访客标识。';
+      document.getElementById('note').textContent = '口径说明：图片放大内部功能使用固定匿名标识汇总；开关类只在用户主动开启时计数，关闭不计数。当天事件实时分页汇总，过往日期在首次查看时自动补算并保存每日汇总。当前已结算 ' + fmt(finalizedDays) + ' 天，等待历史汇总 ' + fmt(pendingDays) + ' 天。新版不再上报会话、上传、功能点击和下载操作，浏览事件仅记录每日首次访问。首次导出图片按同一处理结果去重。download/download_zip 是旧版点击口径，仅供历史参考。已汇总原始日志 ' + fmt(eventLogs) + ' 条，其中旧格式 ' + fmt(legacyReads) + ' 条，新格式 ' + fmt(metadataReads) + ' 条。接口只返回按天散列的访客键，不返回原始访客标识。';
     };
 
     document.getElementById('backfill').addEventListener('click', async () => {
