@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, useRef, useMemo, useCallback, useEffect, useSyncExternalStore } from 'react'
-import { Upload, Download, ZoomIn, Maximize2, Loader2, Sparkles, X, Image as ImageIcon, FolderOpen, CheckCircle, AlertCircle, FileDown, FileImage, Crop, MessageSquare, Copy, Clock3 } from 'lucide-react'
+import { Upload, Download, ZoomIn, Maximize2, Loader2, Sparkles, X, Image as ImageIcon, FolderOpen, CheckCircle, AlertCircle, FileDown, FileImage, FileText, Crop, MessageSquare, Copy, Clock3 } from 'lucide-react'
 import { canStreamAiPngExport, loadModel, processWithAI, upscaleWithAIToPng, isModelLoaded, getModelStatus } from './ai/waifu2x'
 import { BROWSER_AI_INPUT_LIMITS, BROWSER_AI_OUTPUT_LIMITS, canUseDesktopAiService, getAiBackendLabel, getAiModelInputDimensions, getAiOutputMode, getAiRuntimeErrorMessage } from './ai/runtimePolicy'
 import FormatConverter from './tools/FormatConverter'
@@ -565,13 +565,13 @@ const zipDownloadLockRef = useRef(false)
     setBatchItems(prev => {
       const remaining = MAX_BATCH - prev.length
       if (remaining <= 0) {
-        setBatchToast(`\u6700\u591a\u540c\u65f6\u4e0a\u4f20 ${MAX_BATCH} \u5f20\u56fe\u7247\uff0c\u5df2\u8fbe\u4e0a\u9650`)
+        setBatchToast(`最多同时选择 ${MAX_BATCH} 张图片，已达上限`)
         setTimeout(() => setBatchToast(''), 3500)
         return prev
       }
       const toAdd = validFiles.slice(0, remaining)
       if (validFiles.length > remaining) {
-        setBatchToast(`\u6700\u591a\u540c\u65f6\u4e0a\u4f20 ${MAX_BATCH} \u5f20\u56fe\u7247\uff0c\u5df2\u5ffd\u7565 ${validFiles.length - remaining} \u5f20`)
+        setBatchToast(`最多同时选择 ${MAX_BATCH} 张图片，已忽略 ${validFiles.length - remaining} 张`)
         setTimeout(() => setBatchToast(''), 3500)
       }
       const newItems = toAdd.map(f => {
@@ -829,7 +829,7 @@ const zipDownloadLockRef = useRef(false)
       items = [{ preview, origDims: { w: 1, h: 1 } }]
     }
     if (items.length === 0) {
-      setBatchToast('\u8bf7\u5148\u4e0a\u4f20\u56fe\u7247')
+      setBatchToast('请先选择图片')
       setTimeout(() => setBatchToast(''), 3000)
       return
     }
@@ -2664,8 +2664,8 @@ const zipDownloadLockRef = useRef(false)
         </div>
 
         <section className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3">
-          <p className="text-sm font-semibold text-indigo-800">新用户推荐从 2 倍开始，上传后保持默认设置即可处理</p>
-          <p className="mt-1 text-xs leading-5 text-indigo-600">适合头像、照片、插画和网页配图；图片默认在浏览器本地处理。</p>
+          <p className="text-sm font-semibold text-indigo-800">新用户推荐从 2 倍开始，选择图片后保持默认设置即可处理</p>
+          <p className="mt-1 text-xs leading-5 text-indigo-600">适合头像、照片、插画和网页配图；图片内容在浏览器本地处理，不上传服务器。匿名使用事件会发送到服务器，反馈内容仅在你提交反馈时发送。</p>
         </section>
 
         <section className="bg-white border border-gray-200 rounded-xl p-3">
@@ -2685,7 +2685,7 @@ const zipDownloadLockRef = useRef(false)
         <section
           role={!batchMode && !preview && !inputDecoding ? 'button' : undefined}
           tabIndex={!batchMode && !preview && !inputDecoding ? 0 : undefined}
-          aria-label={!batchMode && !preview && !inputDecoding ? '上传一张图片进行放大' : undefined}
+          aria-label={!batchMode && !preview && !inputDecoding ? '选择一张图片进行放大' : undefined}
           aria-busy={inputDecoding}
           className={`bg-white rounded-xl border border-dashed p-10 text-center transition-all shadow-sm ${
             batchMode ? 'border-indigo-200 hover:border-indigo-300 hover:bg-indigo-50/30' : 'border-indigo-100 hover:border-indigo-300 hover:bg-indigo-50/20 cursor-pointer'
@@ -2715,8 +2715,8 @@ const zipDownloadLockRef = useRef(false)
                 <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-purple-50 to-indigo-50 flex items-center justify-center border border-purple-100/50">
                   <FolderOpen className="w-8 h-8 text-indigo-400" />
                 </div>
-                <p className="text-sm font-medium text-gray-600">点击按钮或拖拽上传图片</p>
-                <p className="text-xs mt-1 text-gray-400">支持多选 JPG &middot; PNG &middot; WebP &middot; HEIC &middot; 全部使用统一设置放大</p>
+                <p className="text-sm font-medium text-gray-600">点击按钮选择图片，或拖拽图片到这里</p>
+                <p className="text-xs mt-1 text-gray-400">支持多选 JPG &middot; PNG &middot; WebP &middot; HEIC/HEIF &middot; 全部使用统一设置放大</p>
                 <p className="text-[10px] text-gray-300 mt-0.5">最多 {MAX_BATCH} 张 &middot; 支持选择文件夹</p>
                 <div className="mt-3 flex items-center justify-center gap-2">
                   <button onClick={(e) => { e.stopPropagation(); fileRef.current?.click(); }}
@@ -2725,7 +2725,7 @@ const zipDownloadLockRef = useRef(false)
                   </button>
                   <button onClick={(e) => { e.stopPropagation(); handleFolderSelect(); }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-purple-50 border border-purple-200 text-purple-700 hover:bg-purple-100 rounded-lg text-xs font-medium transition-colors">
-                    <FolderOpen className="w-3.5 h-3.5" /> 上传文件夹
+                    <FolderOpen className="w-3.5 h-3.5" /> 选择文件夹
                   </button>
                 </div>
               </div>
@@ -2843,7 +2843,7 @@ const zipDownloadLockRef = useRef(false)
                 <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-indigo-50 to-purple-50 flex items-center justify-center border border-indigo-100/50">
                   <Upload className="w-8 h-8 text-indigo-400" />
                 </div>
-                <p className="text-sm font-medium text-gray-600">点击或拖拽上传图片</p>
+                <p className="text-sm font-medium text-gray-600">点击选择图片，或拖拽图片到这里</p>
                 <p className="text-xs mt-1 text-gray-400">支持 JPG &middot; PNG &middot; WebP &middot; HEIC/HEIF</p>
                 <p className="mt-0.5 text-[10px] text-gray-300">HEIC 会在浏览器本地解码，图片不会上传服务器</p>
               </div>
@@ -2906,7 +2906,7 @@ const zipDownloadLockRef = useRef(false)
                   <button key={preset.id} onClick={() => applyCropPreset(preset.id)}
                     className={`px-3 py-2 rounded-lg border text-left ${cropPreset === preset.id ? 'bg-indigo-50 border-indigo-500 text-indigo-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
                     <span className="block text-xs font-semibold">{preset.label}</span>
-                    <span className="block text-[10px] text-gray-400">{preset.w && preset.h ? `${preset.w}x${preset.h}` : '按选区比例'}</span>
+                    <span className="block text-[10px] text-gray-400">{preset.w && preset.h ? `${preset.w} × ${preset.h}` : '按选区比例'}</span>
                   </button>
                 ))}
               </div>
@@ -2947,7 +2947,7 @@ const zipDownloadLockRef = useRef(false)
               )}
 
               {!batchMode && !preview && (
-                <p className="text-xs text-gray-400">上传图片后可以拖拽选择裁切区域。</p>
+                <p className="text-xs text-gray-400">选择图片后可以拖拽选择裁切区域。</p>
               )}
               {batchMode && (
                 <p className="text-xs leading-6 text-gray-500">批量裁切暂时使用居中构图，适合快速导出统一比例。需要逐张精修时，先用单图处理。</p>
@@ -3040,7 +3040,7 @@ const zipDownloadLockRef = useRef(false)
                         className={`py-3 px-4 rounded-lg text-sm border text-left ${targetIdx === i ? 'bg-indigo-50 border-indigo-500' : 'border-gray-200'}`}>
                         <div className={`font-bold ${targetIdx === i ? 'text-indigo-700' : 'text-gray-700'}`}>{opt.label}</div>
                         <div className={`text-xs ${targetIdx === i ? 'text-indigo-500' : 'text-gray-400'}`}>
-                          {displayDims ? `${displayDims.w}×${displayDims.h} · ` : '上传后按原图比例计算 · '}长边 {opt.edge}px
+                          {displayDims ? `${displayDims.w}×${displayDims.h} · ` : '选择图片后按原图比例计算 · '}长边 {opt.edge}px
                         </div>
                       </button>
                     )
@@ -3336,7 +3336,7 @@ const zipDownloadLockRef = useRef(false)
                         />
                       ) : (
                         <p className="mt-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[11px] text-gray-500">
-                          上传单张照片后，可以在原图上涂抹需要修复的彩色摩尔纹区域。
+                          选择单张照片后，可以在原图上涂抹需要修复的彩色摩尔纹区域。
                         </p>
                       )}
                       {preview && !hasLocalizedMoireMask && (
@@ -3721,6 +3721,13 @@ const zipDownloadLockRef = useRef(false)
               </div>
               <p className="text-xs leading-6 text-gray-500 mt-1">把商品图整理成平台常用尺寸、白底留白和可下载格式。</p>
             </button>
+            <button onClick={() => navigate('/pdf-extractor')}
+              className="text-left border border-gray-200 rounded-xl p-4 hover:border-indigo-200 hover:bg-indigo-50/40 transition-colors">
+              <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+                <FileText className="w-4 h-4 text-indigo-500" /> PDF/PPT 工具
+              </div>
+              <p className="text-xs leading-6 text-gray-500 mt-1">本地压缩 PDF/PPT、识别文字，并将图片或 PDF 转成 PPT。</p>
+            </button>
             <button onClick={() => navigate('/contact')}
               className="text-left border border-gray-200 rounded-xl p-4 hover:border-indigo-200 hover:bg-indigo-50/40 transition-colors">
               <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
@@ -3740,8 +3747,8 @@ const zipDownloadLockRef = useRef(false)
             <li>{'\u6ce8\u610f\uff1a\u653e\u5927\u7b97\u6cd5\u65e0\u6cd5\u51ed\u7a7a\u589e\u52a0\u7ec6\u8282\uff0c\u539f\u56fe\u8d28\u91cf\u8d8a\u597d\uff0c\u653e\u5927\u6548\u679c\u8d8a\u4f73'}</li>
             <li>{'\u957f\u8fb9\u50cf\u7d20\u4e0a\u9650'} <strong>10000px</strong>{'\uff0c\u8d85\u8fc7\u4f1a\u81ea\u52a8\u9650\u5236\u8f93\u51fa\u5c3a\u5bf8'}</li>
             <li>{'\u6279\u91cf\u653e\u5927\u65f6\u6240\u6709\u56fe\u7247\u4f7f\u7528\u540c\u4e00\u53c2\u6570\u8bbe\u7f6e\uff0c\u6309\u987a\u5e8f\u9010\u4e00\u5904\u7406'}</li>
-            <li>{'\u6279\u91cf\u6a21\u5f0f\u4e0b\u53ef\u4ee5\u9009\u62e9\u6587\u4ef6\u5939\u4e0a\u4f20\uff0c\u81ea\u52a8\u8fc7\u6ee4\u56fe\u7247\u6587\u4ef6'}</li>
-            <li>{'\u9ed8\u8ba4\u5728\u6d4f\u89c8\u5668\u672c\u5730\u5904\u7406\u56fe\u7247\uff0c\u65e0\u9700\u767b\u5f55\uff0c\u4e0d\u4f1a\u628a\u56fe\u7247\u4e0a\u4f20\u5230 TU Scale \u670d\u52a1\u5668'}</li>
+            <li>批量模式下可以选择文件夹，自动过滤图片文件</li>
+            <li>图片在浏览器本地处理，图片内容不会上传到 TU Scale 服务器</li>
           </ul>
         </div>
 
@@ -3749,13 +3756,13 @@ const zipDownloadLockRef = useRef(false)
           <div className="space-y-2">
             <h2 className="text-lg font-semibold text-gray-900">{'\u514d\u8d39\u5728\u7ebf\u56fe\u7247\u653e\u5927\u5de5\u5177'}</h2>
             <p className="text-sm leading-7">
-              TU Scale 是一个浏览器端的图片放大工具，可以将 JPG、PNG 和 WebP 图片按倍数放大，也可以按 1080级、2K级、4K级或 8K级清晰度输出，并根据原图或裁切比例自动计算宽高。它适合处理头像、插画、老照片、截图、封面图和需要提升清晰度的网站配图。
+              TU Scale 是一个浏览器端的图片放大工具，可以将 JPG、PNG、WebP 和 HEIC/HEIF 图片按倍数放大，也可以按 1080 级、2K 级、4K 级或 8K 级清晰度输出，并根据原图或裁切比例自动计算宽高。它适合处理头像、插画、老照片、截图、封面图和需要提升清晰度的网站配图。
             </p>
             <p className="text-sm leading-7">
               {'\u5de5\u5177\u652f\u6301\u667a\u80fd\u9510\u5316\u3001\u81ea\u52a8\u8272\u9636\u3001\u81ea\u7136\u9971\u548c\u5ea6\u3001\u6297\u952f\u9f7f\u548c AI \u56fe\u7247\u653e\u5927\u3002\u5982\u679c\u9700\u8981\u4e00\u6b21\u5904\u7406\u591a\u5f20\u56fe\u7247\uff0c\u4e5f\u53ef\u4ee5\u4f7f\u7528\u6279\u91cf\u56fe\u7247\u653e\u5927\u6a21\u5f0f\uff0c\u6309\u540c\u4e00\u7ec4\u53c2\u6570\u987a\u5e8f\u751f\u6210\u9ad8\u6e05\u56fe\u7247\u3002'}
             </p>
             <p className="text-sm leading-7">
-              为了保护隐私，TU Scale 默认在浏览器本地完成图片放大、锐化和图片压缩。你选择的图片不会被上传到 TU Scale 服务器，适合处理需要更安心保存的个人照片、头像和普通配图。
+              图片放大、锐化和压缩在浏览器本地完成，所选图片内容不会上传到 TU Scale 服务器。匿名使用事件会发送到服务器；只有主动提交反馈时，反馈内容才会发送。
             </p>
           </div>
 
@@ -3795,7 +3802,7 @@ const zipDownloadLockRef = useRef(false)
         </>}
       </main>
 
-      <footer className="text-center py-6 text-xs text-gray-400 border-t border-gray-100 mt-8">TU Scale&middot;{'\u56fe\u7247\u653e\u5927\u5de5\u5177'} &middot; 浏览器本地处理</footer>
+      <footer className="text-center py-6 text-xs text-gray-400 border-t border-gray-100 mt-8">© {new Date().getFullYear()} TU Scale&middot;{'\u56fe\u7247\u653e\u5927\u5de5\u5177'} &middot; 浏览器本地处理</footer>
 
       <RewardButton />
 

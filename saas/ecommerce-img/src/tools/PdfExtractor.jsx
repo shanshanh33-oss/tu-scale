@@ -309,7 +309,7 @@ export default function PdfExtractor({ navigate }) {
 
   const handleTemplatePptx = async () => {
     if (!templateFile || !templateInfo) {
-      setError('请先上传 PPTX 模板')
+      setError('请先选择 PPTX 模板')
       return
     }
     if (!selectedImages.length) {
@@ -324,7 +324,7 @@ export default function PdfExtractor({ navigate }) {
     }))
     setExporting('ppt-template')
     setError('')
-    setMessage('正在按上传模板生成 PPT')
+    setMessage('正在按所选模板生成 PPT')
     try {
       const blob = await createTemplatePptx(templateFile, entries, {
         templateSlideNumber,
@@ -547,13 +547,13 @@ export default function PdfExtractor({ navigate }) {
                     }}
                     className={`flex min-h-44 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 py-7 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${directPptDragOver ? 'border-indigo-400 bg-indigo-50' : 'border-gray-200 bg-gray-50 hover:border-indigo-300 hover:bg-indigo-50/40'}`}>
                     <span className="rounded-full bg-white p-3 shadow-sm"><Presentation className="h-7 w-7 text-indigo-500" /></span>
-                    <span className="mt-4 text-sm font-semibold text-gray-800">上传 PDF 并开始转换</span>
+                    <span className="mt-4 text-sm font-semibold text-gray-800">选择 PDF 并开始转换</span>
                     <span className="mt-1 text-xs leading-5 text-gray-400">也可拖入 PDF；不设固定页数上限，实际取决于浏览器内存</span>
                   </button>
                   {file && sourceType === 'pdf' && !busy && (
                     <button type="button" onClick={() => handleDirectPptConversion(file)}
                       className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100">
-                      <Presentation className="h-4 w-4" /> 将下方已上传的 PDF 直接转 PPT
+                      <Presentation className="h-4 w-4" /> 将下方已选择的 PDF 直接转 PPT
                     </button>
                   )}
                   {conversion.error && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{conversion.error}</p>}
@@ -863,7 +863,7 @@ export default function PdfExtractor({ navigate }) {
                 }}
                 className={`flex min-h-56 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 py-10 text-center transition-colors ${dragOver ? 'border-indigo-400 bg-indigo-50' : 'border-gray-200 bg-gray-50 hover:border-indigo-300 hover:bg-indigo-50/40'}`}>
                 <span className="rounded-full bg-white p-3 shadow-sm"><Upload className="h-7 w-7 text-indigo-500" /></span>
-                <span className="mt-4 text-sm font-semibold text-gray-800">上传 PDF</span>
+                <span className="mt-4 text-sm font-semibold text-gray-800">选择 PDF</span>
                 <span className="mt-1 text-xs leading-5 text-gray-400">提取内嵌图片和文字层，再按需 OCR 扫描页</span>
               </button>
               <div className="flex min-h-56 flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 px-5 py-10 text-center">
@@ -951,7 +951,7 @@ export default function PdfExtractor({ navigate }) {
         {result && (
           <>
             <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <SummaryCard label={sourceType === 'images' ? (splitSourceCount ? '拆分后单图' : '上传图片') : 'PDF 页数'} value={result.pageCount} />
+              <SummaryCard label={sourceType === 'images' ? (splitSourceCount ? '拆分后单图' : '所选图片') : 'PDF 页数'} value={result.pageCount} />
               <SummaryCard label={sourceType === 'images' ? '可保存图片' : '提取图片'} value={result.images.length} />
               <SummaryCard label={sourceType === 'images' ? '识别到文字' : '含文字页面'} value={textPageCount} />
               <SummaryCard label="已选择图片" value={selectedImages.length} />
@@ -1032,7 +1032,7 @@ export default function PdfExtractor({ navigate }) {
                         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-700">
                           检测到 {lowResolutionPptImages.length} 张图片分辨率不足，每图一页铺满后仍可能模糊
                           {smallestPptImage ? `（最低 ${smallestPptImage.width} × ${smallestPptImage.height}px）` : ''}。
-                          PPT 会保留原始图片且不做有损压缩；要获得真正清晰的全屏效果，建议直接批量上传原始照片生成 PPT。
+                          PPT 会保留原始图片且不做有损压缩；要获得真正清晰的全屏效果，建议直接批量选择原始照片生成 PPT。
                         </div>
                       )}
                       <p className="text-[11px] leading-5 text-amber-600">每图一页不限制图片张数；图片越多，生成时间、内存占用和文件体积越大。</p>
@@ -1053,7 +1053,7 @@ export default function PdfExtractor({ navigate }) {
                         <button type="button" disabled={busy || templateLoading} onClick={() => templateInputRef.current?.click()}
                           className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-violet-200 bg-white px-3 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-50">
                           {templateLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <LayoutTemplate className="h-4 w-4" />}
-                          {templateFile ? '更换 PPTX 模板' : '上传 PPTX 模板'}
+                          {templateFile ? '更换 PPTX 模板' : '选择 PPTX 模板'}
                         </button>
 
                         {templateFile && templateInfo && (
@@ -1094,7 +1094,7 @@ export default function PdfExtractor({ navigate }) {
                   <div className="min-w-0">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <h3 className="text-sm font-semibold text-gray-900">{sourceType === 'images' ? (splitSourceCount ? '拼图拆分后的单图' : '已上传的原图') : 'PDF 中的栅格图片与扫描页'}</h3>
+                        <h3 className="text-sm font-semibold text-gray-900">{sourceType === 'images' ? (splitSourceCount ? '拼图拆分后的单图' : '已选择的原图') : 'PDF 中的栅格图片与扫描页'}</h3>
                         <p className="mt-1 text-xs text-gray-500">{sourceType === 'images'
                           ? splitSourceCount
                             ? `${splitSourceCount} 个拼图文件已按分隔线拆开；每个区域都能单独保存、识别和放入 PPT。`

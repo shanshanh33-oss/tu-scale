@@ -159,7 +159,7 @@ export default function HistoryPanel({
     } catch (restoreError) {
       setError(restoreError?.message === 'HISTORY_SOURCE_MISSING'
         ? '这条历史记录缺少原图，无法重新载入。'
-        : '重新载入失败，请删除该记录后重新上传图片。')
+        : '重新载入失败，请删除该记录后重新选择图片。')
     } finally {
       setBusyId('')
     }

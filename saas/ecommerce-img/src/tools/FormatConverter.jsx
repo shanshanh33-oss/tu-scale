@@ -21,9 +21,9 @@ const SIZE_PRESETS = [
   { id: 'long-800', label: '小图快传', edge: 800, desc: '最长边 800px' },
   { id: 'one-inch', label: '一寸照', w: 295, h: 413, desc: '常见 1 寸电子照' },
   { id: 'two-inch', label: '二寸照', w: 413, h: 626, desc: '常见 2 寸电子照' },
-  { id: 'cn-passport', label: '中国护照/出入境', w: 354, h: 472, desc: '常见 33x48mm 参考像素' },
+  { id: 'cn-passport', label: '中国护照/出入境', w: 354, h: 472, desc: '常见 33 × 48 mm 参考像素' },
   { id: 'exam', label: '报名照', w: 295, h: 413, desc: '考试报名常用比例' },
-  { id: 'us-visa', label: '美国签证', w: 600, h: 600, desc: '方形 600x600px' },
+  { id: 'us-visa', label: '美国签证', w: 600, h: 600, desc: '方形 600 × 600 px' },
   { id: 'square', label: '头像方图', w: 800, h: 800, desc: '头像/店铺图' },
   { id: 'custom', label: '自定义尺寸', w: null, h: null, desc: '手动输入宽高' },
 ]
@@ -399,7 +399,7 @@ export default function FormatConverter({ navigate, preserveOriginalFileName = f
   const processAll = async () => {
     const ready = items.filter(item => item.status === 'ready' || item.status === 'done')
     if (ready.length === 0) {
-      setMessage('请先上传可处理的图片')
+      setMessage('请先选择可处理的图片')
       return
     }
 
@@ -513,11 +513,11 @@ export default function FormatConverter({ navigate, preserveOriginalFileName = f
             <div className="flex flex-col sm:flex-row gap-2">
               <button onClick={() => fileRef.current?.click()}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">
-                <Upload className="w-4 h-4" /> 上传图片
+                <Upload className="w-4 h-4" /> 选择图片
               </button>
               <button onClick={handleFolderSelect}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-semibold">
-                <FolderOpen className="w-4 h-4" /> 上传文件夹
+                <FolderOpen className="w-4 h-4" /> 选择文件夹
               </button>
             </div>
           </div>
@@ -591,7 +591,7 @@ export default function FormatConverter({ navigate, preserveOriginalFileName = f
                 {items.length === 0 ? (
                   <div className="h-44 flex flex-col items-center justify-center text-center text-gray-400">
                     <ImageIcon className="w-10 h-10 mb-3 text-indigo-300" />
-                    <p className="text-sm font-medium text-gray-600">拖拽图片到这里，或上传图片/文件夹</p>
+                    <p className="text-sm font-medium text-gray-600">拖拽图片到这里，或选择图片/文件夹</p>
                     <p className="text-xs mt-1">适合报名照、证件照、网页图、电商图和日常图片压缩</p>
                     <p className="mt-1 text-[10px] text-gray-400">支持 JPG、PNG、WebP、HEIC/HEIF；HEIC 在浏览器本地解码</p>
                   </div>
@@ -609,7 +609,7 @@ export default function FormatConverter({ navigate, preserveOriginalFileName = f
                         </div>
                         <div className="p-2 space-y-1">
                           <p className="text-[10px] text-gray-600 truncate">{item.file.name}</p>
-                          <p className="text-[9px] text-gray-400">{item.width ? `${item.width}x${item.height}` : '读取中'} · {formatBytes(item.file.size)}</p>
+                          <p className="text-[9px] text-gray-400">{item.width ? `${item.width} × ${item.height}` : '读取中'} · {formatBytes(item.file.size)}</p>
                           {item.status === 'done' && <p className="text-[9px] text-indigo-600">已处理 · {item.outputWidth}x{item.outputHeight} · {formatBytes(item.size)}</p>}
                           {item.status === 'error' && <p className="text-[9px] text-red-500 truncate">{item.error}</p>}
                         </div>

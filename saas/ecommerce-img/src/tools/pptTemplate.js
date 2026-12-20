@@ -359,7 +359,7 @@ export const createTemplatePptx = async (templateFile, entries, {
   normalizeImage,
   onProgress,
 } = {}) => {
-  if (!templateFile || !/\.pptx$/i.test(templateFile.name || '')) throw new Error('请先上传 PPTX 模板')
+  if (!templateFile || !/\.pptx$/i.test(templateFile.name || '')) throw new Error('请先选择 PPTX 模板')
   if (!entries?.length) throw new Error('请先选择要放进模板的图片')
   const zip = await loadPptxZip(templateFile)
   const parts = await getPresentationParts(zip)

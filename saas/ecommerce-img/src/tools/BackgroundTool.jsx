@@ -12,7 +12,7 @@ const mb = (value) => value * 1024 * 1024
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
 const NORMALIZE_PRESETS = [
-  { id: 'universal-main', platform: '通用', label: '全平台安全方主图', size: '800 x 800', w: 800, h: 800, maxBytes: mb(1), fill: 82, background: '纯白', note: '按拼多多 1MB 严格上限做通用安全版' },
+  { id: 'universal-main', platform: '通用', label: '通用方形主图', size: '800 x 800', w: 800, h: 800, maxBytes: mb(1), fill: 82, background: '纯白', note: '输出目标为 800 × 800、1 MB 以内；请以各平台最新要求为准' },
   { id: 'banner-wide-1920', platform: '通用 Banner', label: 'PC 超宽横幅', size: '1920 x 350', w: 1920, h: 350, maxBytes: null, fill: 92, background: '横幅/场景' },
   { id: 'banner-visual-1920', platform: '通用 Banner', label: 'PC 主视觉横幅', size: '1920 x 500', w: 1920, h: 500, maxBytes: null, fill: 92, background: '横幅/场景' },
   { id: 'banner-content-1200', platform: '通用 Banner', label: '网页内容横幅', size: '1200 x 400', w: 1200, h: 400, maxBytes: null, fill: 92, background: '横幅/场景' },
@@ -20,7 +20,7 @@ const NORMALIZE_PRESETS = [
   { id: 'taobao-main', platform: '淘宝/天猫', label: '方主图推荐', size: '1440 x 1440', w: 1440, h: 1440, maxBytes: mb(3), fill: 82, background: '白底/实拍' },
   { id: 'taobao-vertical', platform: '淘宝/天猫', label: '3:4 竖版主图', size: '750 x 1000', w: 750, h: 1000, maxBytes: mb(3), fill: 82, background: '白底/实拍' },
   { id: 'taobao-detail', platform: '淘宝/天猫', label: '手机详情页', size: '750 x 3000', w: 750, h: 3000, maxBytes: mb(2.5), fill: 92, background: '白底/详情' },
-  { id: 'pdd-main', platform: '拼多多', label: '轮播主图', size: '800 x 800', w: 800, h: 800, maxBytes: mb(1), fill: 82, background: '纯白/实拍', note: '拼多多体积限制更严，默认压到 1MB 内' },
+  { id: 'pdd-main', platform: '拼多多', label: '轮播主图', size: '800 x 800', w: 800, h: 800, maxBytes: mb(1), fill: 82, background: '纯白/实拍', note: '以 1 MB 以内为压缩目标；请以平台最新要求为准' },
   { id: 'pdd-long', platform: '拼多多', label: '商品长图', size: '750 x 1125', w: 750, h: 1125, maxBytes: mb(1), fill: 84, background: '白底/实拍' },
   { id: 'pdd-detail', platform: '拼多多', label: '详情页单图', size: '750 x 3000', w: 750, h: 3000, maxBytes: mb(1), fill: 94, background: '详情图' },
   { id: 'douyin-main', platform: '抖店', label: '搜索白底主图', size: '800 x 800', w: 800, h: 800, maxBytes: mb(5), fill: 82, background: '纯白' },
@@ -931,10 +931,10 @@ export default function BackgroundTool({ navigate, preserveOriginalFileName = fa
               </div>
               <div className="flex flex-wrap gap-2">
                 <button onClick={() => batchFileRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700">
-                  <Upload size={18} /> 上传图片
+                  <Upload size={18} /> 选择图片
                 </button>
                 <button onClick={handleNormalizeFolderSelect} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium text-slate-700 hover:bg-slate-50">
-                  <Upload size={18} /> 上传文件夹
+                  <Upload size={18} /> 选择文件夹
                 </button>
                 <input ref={batchFileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => handleNormalizeFiles(e.target.files)} />
                 <input ref={batchFolderRef} type="file" className="hidden" onChange={(e) => handleNormalizeFiles(e.target.files)} />
@@ -1020,7 +1020,7 @@ export default function BackgroundTool({ navigate, preserveOriginalFileName = fa
                       </span>
                     </button>
                   )) : (
-                    <div className="px-3 py-8 text-center text-sm text-slate-400">上传图片后点击“筛选识别”</div>
+                    <div className="px-3 py-8 text-center text-sm text-slate-400">选择图片后点击“筛选识别”</div>
                   )}
                 </div>
                 <div className="space-y-2 border-t border-slate-100 p-3">
