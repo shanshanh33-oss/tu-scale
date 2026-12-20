@@ -1,3 +1,4 @@
+import ToolLink from './tools/ToolLink.jsx'
 import { lazy, Suspense, useState, useRef, useMemo, useCallback, useEffect, useSyncExternalStore } from 'react'
 import { Upload, Download, ZoomIn, Maximize2, Loader2, Sparkles, X, Image as ImageIcon, FolderOpen, CheckCircle, AlertCircle, FileDown, FileImage, FileText, Crop, MessageSquare, Copy, Clock3 } from 'lucide-react'
 import { canStreamAiPngExport, loadModel, processWithAI, upscaleWithAIToPng, isModelLoaded, getModelStatus } from './ai/waifu2x'
@@ -2634,11 +2635,11 @@ const zipDownloadLockRef = useRef(false)
  return (
     <div className="min-h-screen bg-gray-50/80">
       {pdfTaskIndicator}
-      <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-3 sticky top-0 z-10 shadow-sm">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-3 sm:gap-4">
-          <img src="/logo.png" alt="TU Scale" className="h-16 sm:h-18 w-auto shrink-0" />
+      <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-1 sticky top-0 z-10 shadow-sm">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
+          <img src="/logo.png" alt="TU Scale" className="h-12 w-auto shrink-0 sm:h-16 lg:h-20 xl:h-22" />
           <div className="flex flex-col min-w-0 mr-auto justify-center">
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - 图片放大工具</h1>
+            <p className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - 图片放大工具</p>
             <p className="mt-2 text-xs sm:text-sm font-semibold text-gray-400 leading-none">图片本地处理，不上传服务器</p>
           </div>
           <ToolNavigation active="upscale" navigate={navigate} />
@@ -2654,7 +2655,8 @@ const zipDownloadLockRef = useRef(false)
           </div>
         )}
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-bold tracking-tight text-gray-900">免费图片放大与批量处理</h1>
           <InterfaceModeSwitch value={interfaceMode} onChange={setInterfaceMode} />
         </div>
 
@@ -3320,7 +3322,7 @@ const zipDownloadLockRef = useRef(false)
                       onChange={(event) => { const enabled = event.target.checked; setLocalizedChromaMoire(enabled); if (enabled) trackUpscaleFeature('moire_repair') }}
                       className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 text-indigo-500" />
                     <span>
-                      <strong className="font-semibold text-indigo-700">彩色摩尔纹修复（测试版）</strong>
+                      <strong className="font-semibold text-indigo-700">彩色摩尔纹修复</strong><BetaBadge />
                       <span className="mt-0.5 block leading-5 text-gray-500">手动涂抹需要处理的织物区域，修复彩色杂色与局部周期波纹，并尽量保留原始亮度和针织纹理。</span>
                     </span>
                   </label>
@@ -3382,7 +3384,7 @@ const zipDownloadLockRef = useRef(false)
                       }}
                       className="w-3 h-3 rounded border-gray-300 text-indigo-500" />
                     AI{'\u653e\u5927'}
-                    <span className="text-[9px] text-gray-300 ml-0.5">(beta)</span>
+                    <BetaBadge />
                   </label>
                   <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer select-none">
                     <input type="checkbox" checked={antiAlias}
@@ -3435,7 +3437,7 @@ const zipDownloadLockRef = useRef(false)
                         disabled={!aiUpscale}
                         onChange={(e) => { const enabled = e.target.checked; setRepairColorFringes(enabled); if (enabled) trackUpscaleFeature('color_fringe_repair') }}
                         className="mt-0.5 h-3 w-3 rounded border-gray-300 text-indigo-500 disabled:cursor-not-allowed disabled:opacity-40" />
-                      <span><strong className="font-semibold text-gray-700">修复放大色边（测试版）</strong><span className="mt-0.5 block leading-4 text-gray-400">仅校正 AI 放大后高反差边缘的异常色块，保留亮度与纹理。</span></span>
+                      <span><strong className="font-semibold text-gray-700">修复放大色边</strong><BetaBadge /><span className="mt-0.5 block leading-4 text-gray-400">仅校正 AI 放大后高反差边缘的异常色块，保留亮度与纹理。</span></span>
                     </label>
                     {aiUpscale && repairColorFringes && (
                       <div className="mt-2">
@@ -3708,34 +3710,34 @@ const zipDownloadLockRef = useRef(false)
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button onClick={() => navigate('/format-converter')}
+            <ToolLink href="/format-converter" navigate={navigate}
               className="text-left border border-gray-200 rounded-xl p-4 hover:border-indigo-200 hover:bg-indigo-50/40 transition-colors">
               <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                 <FileImage className="w-4 h-4 text-indigo-500" /> 本地图片压缩
               </div>
               <p className="text-xs leading-6 text-gray-500 mt-1">批量压缩体积、统一尺寸、裁切范围和证件照预设，支持 ZIP 下载。</p>
-            </button>
-            <button onClick={() => navigate('/product-image')}
+            </ToolLink>
+            <ToolLink href="/product-image" navigate={navigate}
               className="text-left border border-gray-200 rounded-xl p-4 hover:border-indigo-200 hover:bg-indigo-50/40 transition-colors">
               <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                 <Sparkles className="w-4 h-4 text-indigo-500" /> 商品图规范化
               </div>
               <p className="text-xs leading-6 text-gray-500 mt-1">把商品图整理成平台常用尺寸、白底留白和可下载格式。</p>
-            </button>
-            <button onClick={() => navigate('/pdf-extractor')}
+            </ToolLink>
+            <ToolLink href="/pdf-extractor" navigate={navigate}
               className="text-left border border-gray-200 rounded-xl p-4 hover:border-indigo-200 hover:bg-indigo-50/40 transition-colors">
               <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                 <FileText className="w-4 h-4 text-indigo-500" /> PDF/PPT 工具
               </div>
               <p className="text-xs leading-6 text-gray-500 mt-1">本地压缩 PDF/PPT、识别文字，并将图片或 PDF 转成 PPT。</p>
-            </button>
-            <button onClick={() => navigate('/contact')}
+            </ToolLink>
+            <ToolLink href="/contact" navigate={navigate}
               className="text-left border border-gray-200 rounded-xl p-4 hover:border-indigo-200 hover:bg-indigo-50/40 transition-colors">
               <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                 <MessageSquare className="w-4 h-4 text-indigo-500" /> 反馈联系
               </div>
               <p className="text-xs leading-6 text-gray-500 mt-1">告诉我你想要的格式、裁切比例或新的图片处理功能。</p>
-            </button>
+            </ToolLink>
           </div>
         </section>
 
@@ -3824,7 +3826,7 @@ const zipDownloadLockRef = useRef(false)
           <div className="flex items-center justify-between px-5 py-3 bg-black/60 backdrop-blur-sm border-b border-white/10 shrink-0">
             <div className="flex items-center gap-3">
               <span className="text-[11px] font-semibold text-indigo-300 bg-indigo-500/20 px-2 py-0.5 rounded">{'\u653e\u5927\u7ed3\u679c'}</span>
-              <span className="text-[11px] text-white/40">{resultDims.w}&times;{resultDims.h} px</span>
+              <span className="text-[11px] text-white/80">{resultDims.w}&times;{resultDims.h} px</span>
             </div>
             <div className="flex items-center gap-3">
               <button onClick={(e) => { e.stopPropagation(); const v = singleViewer.current; v.z = 1; v.x = 0; v.y = 0; if (singleImgRef.current) singleImgRef.current.style.transform = 'scale(1)'; }}
@@ -3842,7 +3844,7 @@ const zipDownloadLockRef = useRef(false)
             <img ref={singleImgRef} src={result} alt="\u653e\u5927\u7ed3\u679c" draggable={false}
               style={{ transform: 'scale(1)', transformOrigin: '0 0', maxWidth: '90vw', maxHeight: '85vh' }} />
           </div>
-          <div className="text-center py-2 text-white/25 text-[11px] shrink-0 bg-black/40">{'\u6eda\u8f6e\u7f29\u653e \u00b7 \u62d6\u62fd\u5e73\u79fb \u00b7 \u70b9\u51fb\u7a7a\u767d\u5173\u95ed'}</div>
+          <div className="text-center py-2 text-white/80 text-[11px] shrink-0 bg-black/40">{'\u6eda\u8f6e\u7f29\u653e \u00b7 \u62d6\u62fd\u5e73\u79fb \u00b7 \u70b9\u51fb\u7a7a\u767d\u5173\u95ed'}</div>
         </div>
       )}
 
@@ -3854,12 +3856,12 @@ const zipDownloadLockRef = useRef(false)
               <ImageIcon className="w-4 h-4 text-indigo-400" />{'\u524d\u540e\u7ec6\u8282\u5bf9\u6bd4'}
             </h3>
             <div className="flex items-center gap-3">
-              <label className="flex items-center gap-1.5 text-[10px] text-white/50 cursor-pointer select-none hover:text-white/70 transition-colors">
+              <label className="flex items-center gap-1.5 text-[10px] text-white/80 cursor-pointer select-none hover:text-white/70 transition-colors">
                 <input type="checkbox" checked={syncedScroll}
                   onChange={(e) => setSyncedScroll(e.target.checked)}
                   className="w-2.5 h-2.5 rounded border-white/30 bg-white/10 text-indigo-400" />{'\u8054\u52a8\u6eda\u52a8'}
               </label>
-              <span className="text-[11px] text-white/40">{'\u540c\u6b65\u7f29\u653e'}</span>
+              <span className="text-[11px] text-white/80">{'\u540c\u6b65\u7f29\u653e'}</span>
               <input type="range" min="1" max="8" step="0.5" value={compareZoom}
                 onChange={(e) => setCompareZoom(parseFloat(e.target.value))} className="w-20 h-1" />
               <span className="text-xs font-mono text-indigo-400 w-8 text-right tabular-nums">{compareZoom}x</span>
@@ -3873,7 +3875,7 @@ const zipDownloadLockRef = useRef(false)
             <div className="flex-1 flex flex-col min-w-0 border-r-0 sm:border-r border-white/10">
               <div className="px-4 py-2 flex items-center gap-2 shrink-0">
                 <span className="text-[10px] font-semibold text-white/60 bg-white/10 px-2 py-0.5 rounded">{compareSourceLabel}</span>
-                <span className="text-[10px] text-white/40">{compareDisplayDims.w}&times;{compareDisplayDims.h} px</span>
+                <span className="text-[10px] text-white/80">{compareDisplayDims.w}&times;{compareDisplayDims.h} px</span>
               </div>
               <div ref={fsLeftScrollRef}
                 onScroll={() => { if (fsSyncingRef.current || !syncedScroll) return; fsSyncingRef.current = true; const s = fsLeftScrollRef.current, t = fsRightScrollRef.current; if (s && t) { const pctX = s.scrollWidth > s.clientWidth ? s.scrollLeft / (s.scrollWidth - s.clientWidth) : 0; const pctY = s.scrollHeight > s.clientHeight ? s.scrollTop / (s.scrollHeight - s.clientHeight) : 0; if (t.scrollWidth > t.clientWidth) t.scrollLeft = pctX * (t.scrollWidth - t.clientWidth); if (t.scrollHeight > t.clientHeight) t.scrollTop = pctY * (t.scrollHeight - t.clientHeight); } requestAnimationFrame(() => { fsSyncingRef.current = false; }); }}
@@ -3884,7 +3886,7 @@ const zipDownloadLockRef = useRef(false)
             <div className="flex-1 flex flex-col min-w-0">
               <div className="px-4 py-2 flex items-center gap-2 shrink-0">
                 <span className="text-[10px] font-semibold text-indigo-300 bg-indigo-500/20 px-2 py-0.5 rounded">{'\u653e\u5927\u540e'}</span>
-                <span className="text-[10px] text-white/40">{resultDims.w}&times;{resultDims.h} px</span>
+                <span className="text-[10px] text-white/80">{resultDims.w}&times;{resultDims.h} px</span>
                 {resultIsPreview && <span className="text-[10px] text-amber-300">流式导出预览</span>}
               </div>
               <div ref={fsRightScrollRef}
@@ -3894,7 +3896,7 @@ const zipDownloadLockRef = useRef(false)
               </div>
             </div>
           </div>
-          <div className="text-center py-2 text-white/25 text-[11px] shrink-0 bg-black/40">{'\u6eda\u52a8\u67e5\u770b\u7ec6\u8282 \u00b7 \u6ed1\u5757\u7f29\u653e \u00b7 \u8054\u52a8\u6eda\u52a8\u53ef\u5f00\u5173 \u00b7 \u70b9\u51fb\u7a7a\u767d\u5173\u95ed'}</div>
+          <div className="text-center py-2 text-white/80 text-[11px] shrink-0 bg-black/40">{'\u6eda\u52a8\u67e5\u770b\u7ec6\u8282 \u00b7 \u6ed1\u5757\u7f29\u653e \u00b7 \u8054\u52a8\u6eda\u52a8\u53ef\u5f00\u5173 \u00b7 \u70b9\u51fb\u7a7a\u767d\u5173\u95ed'}</div>
         </div>
       )}
     </div>
@@ -3910,6 +3912,10 @@ function PageLoading({ label }) {
       </div>
     </div>
   )
+}
+
+function BetaBadge() {
+  return <span className="ml-1 inline-block whitespace-nowrap rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-indigo-800">测试版</span>
 }
 
 function InterfaceModeSwitch({ value, onChange }) {
