@@ -14,7 +14,7 @@ const FEEDBACK_TYPES = [
 const CONTACT_EMAIL = '994815006@qq.com'
 
 const CONTACT_FAQ = [
-  ['反馈会自动发送吗？', '在线版点击“提交反馈”后会把反馈内容和选填的联系方式保存到 TU Scale；本地版不会自动提交，可以复制内容或打开邮件 App 后发送。'],
+  ['在线版和本地版有什么区别？', '在线版是直接访问本网站使用的工具，点击“提交反馈”后才会发送。本地版是在自己电脑上启动的 TU Scale，不通过在线表单提交反馈，你可以复制内容或打开邮件 App 后自行发送。'],
   ['需要留下联系方式吗？', '不强制。普通建议可以不填；如果希望我回复或讨论合作，再留下邮箱、微信或其他联系方式。'],
   ['可以提哪些需求？', '可以提图片压缩、批量尺寸、裁切比例、抠图换背景、更多格式支持、处理失败等问题。'],
   ['商务或批量处理怎么联系？', '选择“商务合作”，写清楚图片数量、平台要求、交付格式和时间，我会按需求判断是否适合做定制。'],
@@ -175,7 +175,9 @@ export default function ContactPage({ navigate, historyEnabled = false, onOpenHi
               {mailNotice && <p className="text-xs leading-6 text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">{mailNotice}</p>}
               <p className="text-xs leading-6 text-gray-500">{isLocalPage
                 ? '本地版不会上传反馈内容；你可以复制内容后手动发邮件。'
-                : '在线提交会保存反馈内容和选填的联系方式，用于改进功能和判断合作需求；也可以复制内容后手动发邮件。'}</p>
+                : <>在线提交后，反馈类型、内容、选填的联系方式、页面地址、浏览器标识和提交时间将保存 180 天，仅限站长本人查看，用于改进功能、排查问题和判断合作需求。如需提前删除，请发邮件至 <a className="text-indigo-700 underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>。</>}
+                {' '}<a className="text-indigo-700 underline" href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>
+              </p>
             </div>
 
             <aside className="border border-gray-200 rounded-xl bg-gray-50 p-4 space-y-3">

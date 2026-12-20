@@ -11,8 +11,8 @@
     main { padding: 18vh 1rem 12vh }
     h1 { font-size: 1.6rem }
     main a { display: inline-block; padding: .7rem 1.5rem; background: #4f46e5; border-radius: .6rem; color: white; text-decoration: none }
-    footer, footer a { color: #64748b; font-size: .75rem }
   </style>
+  <link rel="stylesheet" href="/site-footer.css">
 </head>
 <body>
   <main>
@@ -20,7 +20,12 @@
     <h1>404 · 页面不存在</h1>
     <a href="/">返回首页</a>
   </main>
-  <footer>© <span id="year"></span> TU Scale · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026101619号-1</a></footer>
+  <footer class="site-footer">
+    <span>© <span id="year"></span> TU Scale</span>
+    <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">苏ICP备2026101619号-1</a>
+    <a href="https://beian.mps.gov.cn/#/query/webSearch?code=32068402321127" target="_blank" rel="noopener noreferrer"><img src="/gongan.png" width="14" height="14" alt="">苏公网安备32068402321127号</a>
+    <a href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>
+  </footer>
   <script>document.getElementById('year').textContent = new Date().getFullYear()</script>
 </body>
 </html>

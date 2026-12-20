@@ -6,6 +6,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
   },
 })
 
+const RETENTION_DAYS = 180
+
 const clean = (value, max = 1000) => String(value || '').trim().slice(0, max)
 
 export async function onRequestPost(context) {
@@ -33,11 +35,13 @@ export async function onRequestPost(context) {
   }
 
   const id = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  await kv.put(`contact:${record.type}:${Date.now()}:${id}`, JSON.stringify(record))
+  await kv.put(`contact:${record.type}:${Date.now()}:${id}`, JSON.stringify(record), {
+    expirationTtl: RETENTION_DAYS * 86400,
+  })
 
   return json({ ok: true, configured: true })
 }
 
 export function onRequestOptions() {
-  return json({ ok: true })
+  return json({ ok: true, retentionDays: RETENTION_DAYS })
 }

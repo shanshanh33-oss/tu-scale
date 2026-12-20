@@ -1,0 +1,23 @@
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 24px 16px;
+  border-top: 1px solid #e5e7eb;
+  font: 12px/1.6 system-ui, sans-serif;
+  color: #475569;
+}
+.site-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  color: inherit;
+  text-decoration: none;
+}
+.site-footer a:hover, .site-footer a:focus-visible { color: #4338ca; text-decoration: underline; }
+@media (max-width: 799px) {
+  .site-footer { flex-direction: column; padding-bottom: 96px; }
+}
