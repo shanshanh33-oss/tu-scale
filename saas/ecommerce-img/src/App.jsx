@@ -20,10 +20,10 @@ import { pdfTaskStore } from './tools/pdfTaskStore'
 const PdfExtractor = lazy(() => import('./tools/PdfExtractor'))
 
 const QUALITY_PRESETS = [
-  { edge: 1080, label: '1080级', desc: '最长边 1080px' },
-  { edge: 2560, label: '2K级', desc: '最长边 2560px' },
-  { edge: 3840, label: '4K级', desc: '最长边 3840px' },
-  { edge: 7680, label: '8K级', desc: '最长边 7680px' },
+  { edge: 1080, label: '1080级', desc: '最长边 1080 px' },
+  { edge: 2560, label: '2K级', desc: '最长边 2560 px' },
+  { edge: 3840, label: '4K级', desc: '最长边 3840 px' },
+  { edge: 7680, label: '8K级', desc: '最长边 7680 px' },
 ]
 
 const trackUpscaleFeature = (feature) => trackEvent('feature_click', { tool: 'upscale', feature })
@@ -71,7 +71,7 @@ const revokeObjectUrl = (url) => {
   if (typeof url === 'string' && url.startsWith('blob:')) URL.revokeObjectURL(url)
 }
 
-const formatMegapixels = (pixels) => `${(pixels / 1_000_000).toFixed(pixels >= 10_000_000 ? 0 : 1)}MP`
+const formatMegapixels = (pixels) => `${(pixels / 1_000_000).toFixed(pixels >= 10_000_000 ? 0 : 1)} MP`
 
 const revokeBatchResultUrls = (items) => {
   items.forEach(item => revokeObjectUrl(item.result))
@@ -1008,7 +1008,7 @@ const zipDownloadLockRef = useRef(false)
       }
 
       if (aiUpscale && (inputEdge > aiInputLimits.edge || inputPixels > aiInputLimits.pixels)) {
-        blockReason = `当前设备的 AI 输入上限为长边 ${aiInputLimits.edge}px、约 ${formatMegapixels(aiInputLimits.pixels)}。请裁切、降低尺寸或关闭 AI 放大。`
+        blockReason = `当前设备的 AI 输入上限为长边 ${aiInputLimits.edge} px、约 ${formatMegapixels(aiInputLimits.pixels)}。请裁切、降低尺寸或关闭 AI 放大。`
       } else if (aiUpscale && inputEdge > MOBILE_MAX_AI_INPUT_EDGE) {
         warnings.push('大图 AI 将分块顺序处理，耗时会明显增加，请保持页面开启。')
       }
@@ -2339,7 +2339,7 @@ const zipDownloadLockRef = useRef(false)
       return getAiOutputMode(targetW * targetH) === 'confirm'
     })
     if (highRiskItem && !window.confirm(
-      '批量任务中包含超过 70MP 的 AI 输出。系统会启用大图安全模式，但仍可能占用较多内存。是否继续？'
+      '批量任务中包含超过 70 MP 的 AI 输出。系统会启用大图安全模式，但仍可能占用较多内存。是否继续？'
     )) return
 
     setBatchProcessing(true)
@@ -2385,7 +2385,7 @@ const zipDownloadLockRef = useRef(false)
             throw new Error(`输出预计 ${formatMegapixels(outputPixels)}，请降低倍数或分辨率。`)
           }
           if (aiUpscale && (inputEdge > aiInputLimits.edge || inputPixels > aiInputLimits.pixels)) {
-            throw new Error(`当前设备的 AI 输入上限为长边 ${aiInputLimits.edge}px、约 ${formatMegapixels(aiInputLimits.pixels)}。`)
+            throw new Error(`当前设备的 AI 输入上限为长边 ${aiInputLimits.edge} px、约 ${formatMegapixels(aiInputLimits.pixels)}。`)
           }
           setBatchItems(prev => prev.map(it => it.id === item.id ? { ...it, stage: aiUpscale ? '加载 AI 模型' : '解析图片' } : it))
           await ensureAiModel()
@@ -2613,11 +2613,12 @@ const zipDownloadLockRef = useRef(false)
     {historyOverlay}
     {pdfTaskIndicator}
   </>
-  if (route === '/pdf-extractor') return (
+  if (route === '/pdf-extractor') return <>
     <Suspense fallback={<PageLoading label="正在加载 PDF 工具…" />}>
-      <PdfExtractor navigate={navigate} />
+      <PdfExtractor navigate={navigate} historyEnabled={historyPreferences.enabled} onOpenHistory={() => setShowHistory(true)} />
     </Suspense>
-  )
+    {historyOverlay}
+  </>
   if (route === '/product-image') return <>
     <BackgroundTool navigate={navigate} preserveOriginalFileName={preserveOriginalFileName} setPreserveOriginalFileName={setPreserveOriginalFileName}
       historyEnabled={historyPreferences.enabled} onOpenHistory={() => setShowHistory(true)} />
@@ -2637,7 +2638,7 @@ const zipDownloadLockRef = useRef(false)
         <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-3 sm:gap-4">
           <img src="/logo.png" alt="TU Scale" className="h-16 sm:h-18 w-auto shrink-0" />
           <div className="flex flex-col min-w-0 mr-auto justify-center">
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱-图片放大工具</h1>
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - 图片放大工具</h1>
             <p className="mt-2 text-xs sm:text-sm font-semibold text-gray-400 leading-none">图片本地处理，不上传服务器</p>
           </div>
           <ToolNavigation active="upscale" navigate={navigate} />
@@ -2782,7 +2783,7 @@ const zipDownloadLockRef = useRef(false)
                       <div className="p-2">
                         <p className="text-[10px] text-gray-500 truncate">{item.file.name}</p>
                         {item.origDims && (
-                          <p className="text-[9px] text-gray-400">{item.origDims.w}&times;{item.origDims.h}px</p>
+                          <p className="text-[9px] text-gray-400">{item.origDims.w}&times;{item.origDims.h} px</p>
                         )}
                         {item.resultSize && (
                           <p className="text-[9px] text-indigo-500">{item.resultDims.w}&times;{item.resultDims.h} &middot; {item.resultSize}</p>
@@ -2833,7 +2834,7 @@ const zipDownloadLockRef = useRef(false)
                   <img src={preview} alt="原图" className="max-h-48 mx-auto rounded-lg object-contain shadow-sm" />
                 </div>
                 <div className="text-sm text-gray-500">
-                  <p>{origDims.w}&times;{origDims.h}px &middot; {(file.size / 1024).toFixed(1)} KB</p>
+                  <p>{origDims.w}&times;{origDims.h} px &middot; {(file.size / 1024).toFixed(1)} KB</p>
                   <p className="text-xs text-gray-400 truncate max-w-md mx-auto">{file.name}</p>
                 </div>
                 <button onClick={handleRemove} className="text-xs text-red-500 hover:text-red-700 underline underline-offset-2">删除重选</button>
@@ -3002,19 +3003,19 @@ const zipDownloadLockRef = useRef(false)
 
               {!batchMode && expectedOutput && (
                 <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-xs text-indigo-700">
-                  预计导出 <strong>{expectedOutput.w}&times;{expectedOutput.h}px</strong>
+                  预计导出 <strong>{expectedOutput.w}&times;{expectedOutput.h} px</strong>
                   {cropEnabled && activeCropRatio && <span className="text-indigo-500"> · 裁切比例 {formatRatio(activeCropRatio)}</span>}
                 </div>
               )}
 
               {!batchMode && origDims && maxScale < 20 && (
                 <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs leading-relaxed">
-                  <p className="text-amber-700">当前处理尺寸 {sourceDimsForPreview.w}&times;{sourceDimsForPreview.h}px，输出长边上限 10000px</p>
+                  <p className="text-amber-700">当前处理尺寸 {sourceDimsForPreview.w}&times;{sourceDimsForPreview.h} px，输出长边上限 10000 px</p>
                   <p className="text-amber-600">有效最大倍数约为 <strong>{maxScale}x</strong>，超过后会按上限等比缩小输出</p>
                 </div>
               )}
                 {!batchMode && expectedOutput && expectedOutput.capped && (
-                  <p className="text-xs text-amber-600">* 已超过上限，实际输出会按 10000px 长边等比缩小，不会额外裁切画面</p>
+                  <p className="text-xs text-amber-600">* 已超过上限，实际输出会按 10000 px 长边等比缩小，不会额外裁切画面</p>
                 )}
                 {!batchMode && processEstimate?.warnings.map((warning) => (
                   <p key={warning} className="text-xs text-amber-600">* {warning}</p>
@@ -3040,7 +3041,7 @@ const zipDownloadLockRef = useRef(false)
                         className={`py-3 px-4 rounded-lg text-sm border text-left ${targetIdx === i ? 'bg-indigo-50 border-indigo-500' : 'border-gray-200'}`}>
                         <div className={`font-bold ${targetIdx === i ? 'text-indigo-700' : 'text-gray-700'}`}>{opt.label}</div>
                         <div className={`text-xs ${targetIdx === i ? 'text-indigo-500' : 'text-gray-400'}`}>
-                          {displayDims ? `${displayDims.w}×${displayDims.h} · ` : '选择图片后按原图比例计算 · '}长边 {opt.edge}px
+                          {displayDims ? `${displayDims.w}×${displayDims.h} · ` : '选择图片后按原图比例计算 · '}长边 {opt.edge} px
                         </div>
                       </button>
                     )
@@ -3070,7 +3071,7 @@ const zipDownloadLockRef = useRef(false)
               )}
               {!batchMode && expectedOutput && (
                 <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-xs text-indigo-700">
-                  预计导出 <strong>{expectedOutput.w}&times;{expectedOutput.h}px</strong>
+                  预计导出 <strong>{expectedOutput.w}&times;{expectedOutput.h} px</strong>
                   {activeCropRatio && <span className="text-indigo-500"> · 裁切比例 {formatRatio(activeCropRatio)}</span>}
                 </div>
               )}
@@ -3097,7 +3098,7 @@ const zipDownloadLockRef = useRef(false)
               </div>
               {!batchMode && expectedOutput && (
                 <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-xs text-indigo-700">
-                  预计导出 <strong>{expectedOutput.w}&times;{expectedOutput.h}px</strong>
+                  预计导出 <strong>{expectedOutput.w}&times;{expectedOutput.h} px</strong>
                 </div>
               )}
               <div>
@@ -3415,8 +3416,8 @@ const zipDownloadLockRef = useRef(false)
                               : 'AI 放大会下载模型到浏览器运行，图片内容不上传服务器。'}
                       </p>
                       <p className="text-[10px] leading-4 text-gray-400">
-                        当前设备输入上限：长边 {aiInputLimits.edge}px、约 {formatMegapixels(aiInputLimits.pixels)}。
-                        {!aiInputLimits.mobile && ' 超过 2048px 时会自动分块顺序处理；32MP 以上自动启用大图安全模式，最高 80MP。'}
+                        当前设备输入上限：长边 {aiInputLimits.edge} px、约 {formatMegapixels(aiInputLimits.pixels)}。
+                        {!aiInputLimits.mobile && ' 超过 2048 px 时会自动分块顺序处理；32 MP 以上自动启用大图安全模式，最高 80 MP。'}
                       </p>
                     </div>
                   )}
@@ -3541,7 +3542,7 @@ const zipDownloadLockRef = useRef(false)
               <div className="p-4">
                 <div className="flex items-center gap-2 mb-2.5">
                   <span className="text-xs font-semibold text-gray-700 bg-gray-100 px-2 py-0.5 rounded">{compareSourceLabel}</span>
-                  <span className="text-[10px] text-gray-400">{compareDisplayDims.w}&times;{compareDisplayDims.h}px</span>
+                  <span className="text-[10px] text-gray-400">{compareDisplayDims.w}&times;{compareDisplayDims.h} px</span>
                 </div>
                 <div ref={leftScrollRef}
                   onScroll={() => { if (syncingRef.current || !syncedScroll) return; syncingRef.current = true; const s = leftScrollRef.current, t = rightScrollRef.current; if (s && t) { const pctX = s.scrollWidth > s.clientWidth ? s.scrollLeft / (s.scrollWidth - s.clientWidth) : 0; const pctY = s.scrollHeight > s.clientHeight ? s.scrollTop / (s.scrollHeight - s.clientHeight) : 0; if (t.scrollWidth > t.clientWidth) t.scrollLeft = pctX * (t.scrollWidth - t.clientWidth); if (t.scrollHeight > t.clientHeight) t.scrollTop = pctY * (t.scrollHeight - t.clientHeight); } requestAnimationFrame(() => { syncingRef.current = false; }); }}
@@ -3553,7 +3554,7 @@ const zipDownloadLockRef = useRef(false)
               <div className="p-4">
                 <div className="flex items-center gap-2 mb-2.5">
                   <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">{'\u653e\u5927\u540e'}</span>
-                  <span className="text-[10px] text-gray-400">{resultDims.w}&times;{resultDims.h}px</span>
+                  <span className="text-[10px] text-gray-400">{resultDims.w}&times;{resultDims.h} px</span>
                   {resultIsPreview && <span className="text-[10px] text-amber-600">流式导出预览</span>}
                 </div>
                 <div ref={rightScrollRef}
@@ -3583,7 +3584,7 @@ const zipDownloadLockRef = useRef(false)
             </div>
             {resultIsPreview && (
               <p className="rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-700">
-                超大 PNG 已按分块生成；页面显示的是轻量预览，下载文件保留完整 {resultDims.w}&times;{resultDims.h}px 分辨率。
+                超大 PNG 已按分块生成；页面显示的是轻量预览，下载文件保留完整 {resultDims.w}&times;{resultDims.h} px 分辨率。
               </p>
             )}
             <button onClick={handleDownload}
@@ -3745,7 +3746,7 @@ const zipDownloadLockRef = useRef(false)
             <li><strong>{'\u591a\u7ea7\u653e\u5927'}</strong>{'\uff1a\u5927\u500d\u6570\u65f6\u81ea\u52a8\u5206\u9636\u6bb5\u653e\u5927\uff0c\u6bcf\u7ea7\u4e2d\u95f4\u505a\u9510\u5316'}</li>
             <li><strong>{'\u589e\u5f3a\u753b\u8d28'}</strong>{'\uff1a\u9ad8\u8d28\u91cf\u91cd\u91c7\u6837 + \u667a\u80fd\u9510\u5316'}</li>
             <li>{'\u6ce8\u610f\uff1a\u653e\u5927\u7b97\u6cd5\u65e0\u6cd5\u51ed\u7a7a\u589e\u52a0\u7ec6\u8282\uff0c\u539f\u56fe\u8d28\u91cf\u8d8a\u597d\uff0c\u653e\u5927\u6548\u679c\u8d8a\u4f73'}</li>
-            <li>{'\u957f\u8fb9\u50cf\u7d20\u4e0a\u9650'} <strong>10000px</strong>{'\uff0c\u8d85\u8fc7\u4f1a\u81ea\u52a8\u9650\u5236\u8f93\u51fa\u5c3a\u5bf8'}</li>
+            <li>{'\u957f\u8fb9\u50cf\u7d20\u4e0a\u9650'} <strong>10000 px</strong>{'\uff0c\u8d85\u8fc7\u4f1a\u81ea\u52a8\u9650\u5236\u8f93\u51fa\u5c3a\u5bf8'}</li>
             <li>{'\u6279\u91cf\u653e\u5927\u65f6\u6240\u6709\u56fe\u7247\u4f7f\u7528\u540c\u4e00\u53c2\u6570\u8bbe\u7f6e\uff0c\u6309\u987a\u5e8f\u9010\u4e00\u5904\u7406'}</li>
             <li>批量模式下可以选择文件夹，自动过滤图片文件</li>
             <li>图片在浏览器本地处理，图片内容不会上传到 TU Scale 服务器</li>
@@ -3773,7 +3774,7 @@ const zipDownloadLockRef = useRef(false)
             </div>
             <div className="border border-gray-200 rounded-xl p-4 bg-white">
               <h3 className="text-sm font-semibold text-gray-900 mb-1">{'\u652f\u6301 4K/8K'}</h3>
-              <p className="text-xs leading-6 text-gray-500">{'\u53ef\u6309\u653e\u5927\u500d\u6570\u6216\u6e05\u6670\u5ea6\u7b49\u7ea7\u8f93\u51fa\uff0c8K\u7ea7\u4ee3\u8868\u6700\u957f\u8fb9 7680px\uff0c\u9875\u9762\u957f\u8fb9\u4e0a\u9650\u4e3a 10000px\u3002'}</p>
+              <p className="text-xs leading-6 text-gray-500">{'\u53ef\u6309\u653e\u5927\u500d\u6570\u6216\u6e05\u6670\u5ea6\u7b49\u7ea7\u8f93\u51fa\uff0c8K\u7ea7\u4ee3\u8868\u6700\u957f\u8fb9 7680 px\uff0c\u9875\u9762\u957f\u8fb9\u4e0a\u9650\u4e3a 10000 px\u3002'}</p>
             </div>
             <div className="border border-gray-200 rounded-xl p-4 bg-white">
               <h3 className="text-sm font-semibold text-gray-900 mb-1">{'\u652f\u6301\u6279\u91cf\u56fe\u7247\u653e\u5927'}</h3>
@@ -3802,7 +3803,6 @@ const zipDownloadLockRef = useRef(false)
         </>}
       </main>
 
-      <footer className="text-center py-6 text-xs text-gray-400 border-t border-gray-100 mt-8">© {new Date().getFullYear()} TU Scale&middot;{'\u56fe\u7247\u653e\u5927\u5de5\u5177'} &middot; 浏览器本地处理</footer>
 
       <RewardButton />
 
@@ -3824,7 +3824,7 @@ const zipDownloadLockRef = useRef(false)
           <div className="flex items-center justify-between px-5 py-3 bg-black/60 backdrop-blur-sm border-b border-white/10 shrink-0">
             <div className="flex items-center gap-3">
               <span className="text-[11px] font-semibold text-indigo-300 bg-indigo-500/20 px-2 py-0.5 rounded">{'\u653e\u5927\u7ed3\u679c'}</span>
-              <span className="text-[11px] text-white/40">{resultDims.w}&times;{resultDims.h}px</span>
+              <span className="text-[11px] text-white/40">{resultDims.w}&times;{resultDims.h} px</span>
             </div>
             <div className="flex items-center gap-3">
               <button onClick={(e) => { e.stopPropagation(); const v = singleViewer.current; v.z = 1; v.x = 0; v.y = 0; if (singleImgRef.current) singleImgRef.current.style.transform = 'scale(1)'; }}
@@ -3873,7 +3873,7 @@ const zipDownloadLockRef = useRef(false)
             <div className="flex-1 flex flex-col min-w-0 border-r-0 sm:border-r border-white/10">
               <div className="px-4 py-2 flex items-center gap-2 shrink-0">
                 <span className="text-[10px] font-semibold text-white/60 bg-white/10 px-2 py-0.5 rounded">{compareSourceLabel}</span>
-                <span className="text-[10px] text-white/40">{compareDisplayDims.w}&times;{compareDisplayDims.h}px</span>
+                <span className="text-[10px] text-white/40">{compareDisplayDims.w}&times;{compareDisplayDims.h} px</span>
               </div>
               <div ref={fsLeftScrollRef}
                 onScroll={() => { if (fsSyncingRef.current || !syncedScroll) return; fsSyncingRef.current = true; const s = fsLeftScrollRef.current, t = fsRightScrollRef.current; if (s && t) { const pctX = s.scrollWidth > s.clientWidth ? s.scrollLeft / (s.scrollWidth - s.clientWidth) : 0; const pctY = s.scrollHeight > s.clientHeight ? s.scrollTop / (s.scrollHeight - s.clientHeight) : 0; if (t.scrollWidth > t.clientWidth) t.scrollLeft = pctX * (t.scrollWidth - t.clientWidth); if (t.scrollHeight > t.clientHeight) t.scrollTop = pctY * (t.scrollHeight - t.clientHeight); } requestAnimationFrame(() => { fsSyncingRef.current = false; }); }}
@@ -3884,7 +3884,7 @@ const zipDownloadLockRef = useRef(false)
             <div className="flex-1 flex flex-col min-w-0">
               <div className="px-4 py-2 flex items-center gap-2 shrink-0">
                 <span className="text-[10px] font-semibold text-indigo-300 bg-indigo-500/20 px-2 py-0.5 rounded">{'\u653e\u5927\u540e'}</span>
-                <span className="text-[10px] text-white/40">{resultDims.w}&times;{resultDims.h}px</span>
+                <span className="text-[10px] text-white/40">{resultDims.w}&times;{resultDims.h} px</span>
                 {resultIsPreview && <span className="text-[10px] text-amber-300">流式导出预览</span>}
               </div>
               <div ref={fsRightScrollRef}

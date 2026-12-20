@@ -176,7 +176,7 @@ export default function HistoryPanel({
             <h2 id="history-panel-title" className="flex items-center gap-2 text-base font-semibold text-gray-900">
               <Clock3 className="h-4 w-4 text-indigo-600" /> 本地历史记录
             </h2>
-            <p className="mt-1 text-xs text-gray-500">当前记录图片放大的原图和参数，只保存在本浏览器</p>
+            <p className="mt-1 text-xs text-gray-500">开启后，仅在本浏览器保存「图片放大」成功处理的单张和批量原图及参数。其他工具不记录。</p>
           </div>
           <button type="button" onClick={onClose} aria-label="关闭历史记录"
             className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 hover:bg-gray-50 hover:text-gray-700">
@@ -246,7 +246,7 @@ export default function HistoryPanel({
                 <div className="rounded-xl border border-dashed border-gray-300 bg-white px-5 py-10 text-center">
                   <ImageIcon className="mx-auto h-7 w-7 text-gray-300" />
                   <p className="mt-3 text-sm font-semibold text-gray-700">还没有历史记录</p>
-                  <p className="mt-1 text-xs leading-5 text-gray-500">开启历史后，成功放大的图片会保存在这里；开启前的图片不会自动补录。</p>
+                  <p className="mt-1 text-xs leading-5 text-gray-500">开启历史后，可在这里查看放大记录并重新使用原图和参数。</p>
                 </div>
               )}
 
@@ -260,7 +260,7 @@ export default function HistoryPanel({
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-gray-800" title={entry.fileName}>{entry.fileName}</p>
                         <p className="mt-1 text-[11px] text-gray-500">
-                          {entry.sourceDims ? `${entry.sourceDims.w}×${entry.sourceDims.h}px` : '尺寸未知'} · {formatBytes(entry.sourceSize)}
+                          {entry.sourceDims ? `${entry.sourceDims.w}×${entry.sourceDims.h} px` : '尺寸未知'} · {formatBytes(entry.sourceSize)}
                         </p>
                         <p className="mt-1 text-[11px] text-gray-400">
                           {formatDate(entry.createdAt)} · {entry.settings?.scaleMode === 'scale' ? `${entry.settings.scale || 2}×` : '目标尺寸'}

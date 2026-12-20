@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import JSZip from 'jszip'
 import RewardButton from './RewardButton'
+import HistoryButton from './HistoryButton.jsx'
 import ToolNavigation from './ToolNavigation.jsx'
 import {
   DOCUMENT_COMPRESSION_PRESETS,
@@ -62,7 +63,7 @@ const sanitizeTextFilePart = (value = '图片') => String(value)
   .replace(/[\\/:*?"<>|]/g, '_')
   .slice(0, 80) || '图片'
 
-export default function PdfExtractor({ navigate }) {
+export default function PdfExtractor({ navigate, historyEnabled, onOpenHistory }) {
   const fileInputRef = useRef(null)
   const imageInputRef = useRef(null)
   const folderInputRef = useRef(null)
@@ -492,7 +493,7 @@ export default function PdfExtractor({ navigate }) {
 
   return (
     <div className="min-h-screen bg-gray-50/80 text-gray-950">
-      <ToolHeader navigate={navigate} />
+      <ToolHeader navigate={navigate} historyEnabled={historyEnabled} onOpenHistory={onOpenHistory} />
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 pb-24">
         <section className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3">
           <p className="text-sm font-semibold text-indigo-800">PDF、PPTX 与图片都在浏览器本地处理，文件不会上传服务器</p>
@@ -1031,7 +1032,7 @@ export default function PdfExtractor({ navigate }) {
                       {lowResolutionPptImages.length > 0 && (
                         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-700">
                           检测到 {lowResolutionPptImages.length} 张图片分辨率不足，每图一页铺满后仍可能模糊
-                          {smallestPptImage ? `（最低 ${smallestPptImage.width} × ${smallestPptImage.height}px）` : ''}。
+                          {smallestPptImage ? `（最低 ${smallestPptImage.width} × ${smallestPptImage.height} px）` : ''}。
                           PPT 会保留原始图片且不做有损压缩；要获得真正清晰的全屏效果，建议直接批量选择原始照片生成 PPT。
                         </div>
                       )}
@@ -1143,7 +1144,7 @@ export default function PdfExtractor({ navigate }) {
                                     {image.usingOriginal ? '当前使用原图' : '已清理黑边与小装饰'}
                                   </span>
                                 )}
-                                <p className="mt-1 text-[11px] text-gray-400">{image.width} × {image.height}px · {formatBytes(image.blob.size)}</p>
+                                <p className="mt-1 text-[11px] text-gray-400">{image.width} × {image.height} px · {formatBytes(image.blob.size)}</p>
                                 {image.wasContentCropped && (
                                   <button type="button" disabled={busy} onClick={() => pdfTaskStore.toggleImageSource(image.id)}
                                     className="mt-2 inline-flex w-full items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50">
@@ -1296,16 +1297,17 @@ export default function PdfExtractor({ navigate }) {
   )
 }
 
-function ToolHeader({ navigate }) {
+function ToolHeader({ navigate, historyEnabled, onOpenHistory }) {
   return (
     <header className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 py-3 shadow-sm backdrop-blur-sm sm:px-6">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 sm:gap-4">
         <img src="/logo.png" alt="TU Scale" className="h-16 w-auto shrink-0 sm:h-18" />
         <div className="mr-auto flex min-w-0 flex-col justify-center">
-          <h1 className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱-PDF / PPT</h1>
+          <h1 className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - PDF/PPT</h1>
           <p className="mt-2 text-xs font-semibold leading-none text-gray-400 sm:text-sm">文档压缩、PDF 提取与批量图片识别，全部本地处理</p>
         </div>
         <ToolNavigation active="pdf" navigate={navigate} />
+        <HistoryButton enabled={historyEnabled} onOpen={onOpenHistory} />
       </div>
     </header>
   )

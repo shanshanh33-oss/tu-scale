@@ -16,9 +16,9 @@ const OUTPUTS = [
 
 const SIZE_PRESETS = [
   { id: 'original', label: '保持原尺寸', w: null, h: null, desc: '只压缩体积' },
-  { id: 'long-1920', label: '网页大图', edge: 1920, desc: '最长边 1920px' },
-  { id: 'long-1280', label: '社媒分享', edge: 1280, desc: '最长边 1280px' },
-  { id: 'long-800', label: '小图快传', edge: 800, desc: '最长边 800px' },
+  { id: 'long-1920', label: '网页大图', edge: 1920, desc: '最长边 1920 px' },
+  { id: 'long-1280', label: '社媒分享', edge: 1280, desc: '最长边 1280 px' },
+  { id: 'long-800', label: '小图快传', edge: 800, desc: '最长边 800 px' },
   { id: 'one-inch', label: '一寸照', w: 295, h: 413, desc: '常见 1 寸电子照' },
   { id: 'two-inch', label: '二寸照', w: 413, h: 626, desc: '常见 2 寸电子照' },
   { id: 'cn-passport', label: '中国护照/出入境', w: 354, h: 472, desc: '常见 33 × 48 mm 参考像素' },
@@ -803,7 +803,7 @@ function ToolHeader({ active, navigate, historyEnabled, onOpenHistory }) {
       <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-3 sm:gap-4">
         <img src="/logo.png" alt="TU Scale" className="h-16 sm:h-18 w-auto shrink-0" />
         <div className="flex flex-col min-w-0 mr-auto justify-center">
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱-图片压缩</h1>
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - 图片压缩</h1>
           <p className="mt-2 text-xs sm:text-sm font-semibold text-gray-400 leading-none">图片本地处理，不上传服务器</p>
         </div>
         <ToolNavigation active={active} navigate={navigate} />

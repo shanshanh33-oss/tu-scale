@@ -434,7 +434,7 @@ test('HEIC detection covers names and MIME variants', () => {
 test('HEIC size and corrupt-file failures return stable user messages', async () => {
   const oversized = { name: 'large.heic', type: 'image/heic', size: 50 * 1024 * 1024 + 1 }
   await assert.rejects(() => decodeInputImage(oversized), { message: 'HEIC_TOO_LARGE' })
-  assert.match(getInputDecodeErrorMessage(new Error('HEIC_TOO_LARGE')), /超过 50MB/)
+  assert.match(getInputDecodeErrorMessage(new Error('HEIC_TOO_LARGE')), /超过 50 MB/)
 
   const corrupt = new Blob([new Uint8Array([0, 1, 2, 3])], { type: 'image/heic' })
   Object.defineProperty(corrupt, 'name', { value: 'broken.heic' })

@@ -55,7 +55,7 @@ export const decodeInputImage = async (file) => {
 }
 
 export const getInputDecodeErrorMessage = (error) => {
-  if (error?.message === 'HEIC_TOO_LARGE') return 'HEIC 文件超过 50MB，请先在相册中缩小尺寸或转成 JPG 后重试。'
+  if (error?.message === 'HEIC_TOO_LARGE') return 'HEIC 文件超过 50 MB，请先在相册中缩小尺寸或转成 JPG 后重试。'
   if (error?.message === 'HEIC_DECODE_FAILED') return '无法读取这张 HEIC/HEIF 图片。文件可能损坏、包含不支持的多帧内容，或不是标准 HEIC 照片。'
   if (error?.message === 'FILE_READ_FAILED') return '读取图片文件失败，请重新选择。'
   return '无法读取这张图片，请换用 JPG、PNG、WebP 或标准 HEIC 照片。'

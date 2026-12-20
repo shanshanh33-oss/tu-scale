@@ -908,7 +908,7 @@ export default function BackgroundTool({ navigate, preserveOriginalFileName = fa
         <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-3 sm:gap-4">
           <img src="/logo.png" alt="TU Scale" className="h-16 sm:h-18 w-auto shrink-0" />
           <div className="flex flex-col min-w-0 mr-auto justify-center">
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱-商品图规范化</h1>
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - 商品图规范化</h1>
             <p className="mt-2 text-xs sm:text-sm font-semibold text-gray-400 leading-none">白底、留白、尺寸统一</p>
           </div>
           <ToolNavigation active="product-image" navigate={navigate} />
@@ -928,6 +928,7 @@ export default function BackgroundTool({ navigate, preserveOriginalFileName = fa
               <div>
                 <h1 className="text-2xl font-semibold tracking-tight">商品图规范化缩放</h1>
                 <p className="mt-1 text-sm text-slate-500">用于已有白底或无需更换背景的主图，批量统一平台像素、文件体积和主体留白。</p>
+                <p className="mt-1 text-sm text-slate-500">仅当浏览器原生支持时，商品图工具才能读取 HEIC/HEIF。若无法读取，请先用「图片压缩」转为 JPG、PNG 或 WebP。</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button onClick={() => batchFileRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700">
@@ -1447,7 +1448,7 @@ export default function BackgroundTool({ navigate, preserveOriginalFileName = fa
                 ['平台预设', '内置通用 Banner、淘宝、拼多多、抖店、京东、1688、快手和 Amazon 常用尺寸。'],
                 ['批量规范', '可一次导入多张图片，统一输出尺寸、格式和主体占比。'],
                 ['白底调整', '浅色底商品可手动框选主体，减少留白过多或主体过小的问题。'],
-                ['导出控制', '支持 JPG、PNG、WebP，并尽量按平台体积限制压缩。'],
+                ['导出控制', '仅导出 JPG、PNG、WebP，并尽量按平台体积限制压缩。'],
               ].map(([title, text]) => (
                 <div key={title} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <p className="text-sm font-semibold text-slate-800">{title}</p>

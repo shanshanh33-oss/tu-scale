@@ -14,11 +14,14 @@ export default function RewardButton() {
             <div className="absolute -bottom-1 right-6 w-2 h-2 bg-white border-r border-b border-gray-200 rotate-45" />
           </div>
         )}
-        <img src="/paw-icon.png" alt="打赏"
+        <button type="button"
           onClick={() => setShowModal(true)}
           onMouseEnter={() => setShowTooltip(true)}
           onMouseLeave={() => setShowTooltip(false)}
-          className="w-12 h-12 rounded-full shadow-lg cursor-pointer hover:scale-110 transition-transform bg-white p-1 border border-gray-100" />
+          className="flex items-center gap-1 rounded-full shadow-lg cursor-pointer hover:scale-105 transition-transform bg-white p-1 pr-3 border border-gray-100 text-sm font-medium text-gray-700">
+          <img src="/paw-icon.png" alt="" className="h-9 w-9 rounded-full" />
+          打赏
+        </button>
       </div>
 
       {showModal && (

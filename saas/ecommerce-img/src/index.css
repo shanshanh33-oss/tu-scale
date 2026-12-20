@@ -43,3 +43,9 @@
     max-width: 42vw !important;
   }
 }
+
+@media (max-width: 479px) {
+  header > div.max-w-6xl > img {
+    max-height: 40px;
+  }
+}

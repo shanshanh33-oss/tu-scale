@@ -146,7 +146,7 @@ export default function ContactPage({ navigate, historyEnabled = false, onOpenHi
                   rows={9}
                   placeholder={type === 'business'
                     ? '请写明图片数量、使用平台、目标尺寸/格式、是否需要抠图，以及期望交付时间...'
-                    : '例如：希望增加批量压缩到 2MB 以下、支持 PSD 预览导出、增加抠图换背景、某个浏览器转换失败...'}
+                    : '例如：希望增加批量压缩到 2 MB 以下、支持 PSD 预览导出、增加抠图换背景、某个浏览器转换失败...'}
                   className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-3 text-sm leading-6 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 resize-y" />
               </label>
               <label className="block space-y-2">
