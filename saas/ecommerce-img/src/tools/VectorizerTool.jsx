@@ -444,11 +444,11 @@ function RangeControl({ label, value, min, max, step, valueText, onChange, help 
 
 function ToolHeader({ navigate }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 py-3 shadow-sm backdrop-blur-sm sm:px-6">
+    <header className="sticky top-0 z-10 border-b border-gray-100 bg-white px-4 py-3 shadow-sm backdrop-blur-sm sm:px-6">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 sm:gap-4">
         <img src="/logo.png" alt="TU Scale" className="h-16 w-auto shrink-0 sm:h-18" />
         <div className="mr-auto flex min-w-0 flex-col justify-center">
-          <h1 className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱-图片转 SVG</h1>
+          <h1 className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl" style={{ color: '#8040f0' }}>TU Scale · 图片转 SVG</h1>
           <p className="mt-2 text-xs font-semibold leading-none text-gray-400 sm:text-sm">本地矢量化，不上传服务器</p>
         </div>
         <nav className="order-2 flex w-full items-center gap-1 overflow-x-auto sm:order-none sm:w-auto">
