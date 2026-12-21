@@ -78,7 +78,7 @@ test('one visit per China day across routes and reloads, retry on next visit aft
   })
   await trackEvent('page_view')
   await Promise.all([trackEvent('page_view'), trackEvent('page_view')])
-  globalThis.window.location.pathname = '/format-converter'
+  globalThis.window.location.pathname = '/image-compress'
   const reload = await import('../src/tools/shared.js?reloaded')
   await reload.trackEvent('page_view')
   assert.equal(writes.length, 1)

@@ -229,9 +229,9 @@ function InfoCard({ title, text }) {
 
 function ToolHeader({ active, navigate, historyEnabled, onOpenHistory }) {
   return (
-    <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-1 sticky top-0 z-10 shadow-sm">
+    <header className="bg-white border-b border-gray-100 px-4 sm:px-6 py-1 sticky top-0 z-10 shadow-sm">
       <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
-        <img src="/logo.png" alt="TU Scale" className="h-12 w-auto shrink-0 sm:h-16 lg:h-20 xl:h-22" />
+        <img src="/logo.png" alt="TU Scale" className="h-10 w-auto shrink-0 sm:h-12 lg:h-14" />
         <div className="flex flex-col min-w-0 mr-auto justify-center">
           <p className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale</p>
         </div>

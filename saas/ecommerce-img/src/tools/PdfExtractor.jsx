@@ -1300,11 +1300,11 @@ export default function PdfExtractor({ navigate, historyEnabled, onOpenHistory }
 
 function ToolHeader({ navigate, historyEnabled, onOpenHistory }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-gray-100 bg-white/95 px-4 py-1 shadow-sm backdrop-blur-sm sm:px-6">
+    <header className="sticky top-0 z-10 border-b border-gray-100 bg-white px-4 py-1 shadow-sm backdrop-blur-sm sm:px-6">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 sm:gap-3">
-        <img src="/logo.png" alt="TU Scale" className="h-12 w-auto shrink-0 sm:h-16 lg:h-20 xl:h-22" />
+        <img src="/logo.png" alt="TU Scale" className="h-10 w-auto shrink-0 sm:h-12 lg:h-14" />
         <div className="mr-auto flex min-w-0 flex-col justify-center">
-          <p className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - PDF/PPT</p>
+          <p className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl" style={{ color: '#8040f0' }}>TU Scale · PDF/PPT</p>
           <p className="mt-2 text-xs font-semibold leading-none text-gray-400 sm:text-sm">文档压缩、PDF 提取与批量图片识别，全部本地处理</p>
         </div>
         <ToolNavigation active="pdf" navigate={navigate} />

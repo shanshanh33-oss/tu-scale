@@ -168,7 +168,7 @@ const PAGE_META = {
     title: '免费图片放大与批量处理工具 - 本地处理不上传 | TU Scale',
     description: 'TU Scale 是免费在线图片放大工具，支持单图/批量放大、裁切比例、图片清晰化和图片压缩。图片在浏览器本地处理，不上传服务器，无需登录。',
   },
-  '/format-converter': {
+  '/image-compress': {
     title: '免费图片压缩与尺寸处理 - 批量压缩/证件照预设 | TU Scale',
     description: 'TU Scale 免费图片压缩工具，支持批量压缩、目标 KB、尺寸预设、自定义裁切和证件照参考线。图片本地处理，不上传服务器。',
   },
@@ -176,7 +176,7 @@ const PAGE_META = {
     title: '商品图规范化工具 - TU Scale',
     description: 'TU Scale 商品图规范化工具，支持白底图、平台尺寸、主体占比、留白和批量导出。',
   },
-  '/pdf-extractor': {
+  '/pdf-tools': {
     title: 'PDF/PPT 压缩、PDF 与图片 OCR、转 PPT - TU Scale',
     description: 'TU Scale 本地 PDF/PPTX 压缩与 OCR 工具，支持提取 PDF 图片和文字、批量图片识别、统一图片比例、每图一页 PPT 和图片合集自动排版。',
   },
@@ -187,7 +187,15 @@ const PAGE_META = {
 }
 
  function App() {
-  const [route, setRoute] = useState(() => window.location.pathname)
+  const [route, setRoute] = useState(() => {
+    const legacy = { '/format-converter': '/image-compress', '/pdf-extractor': '/pdf-tools' }
+    const path = window.location.pathname.replace(/\/$/, '') || '/'
+    if (legacy[path]) {
+      window.history.replaceState({}, '', legacy[path] + window.location.search)
+      return legacy[path]
+    }
+    return window.location.pathname
+  })
   const [interfaceMode, setInterfaceMode] = useState(() => {
     try {
       const savedMode = localStorage.getItem(INTERFACE_MODE_KEY)
@@ -2595,8 +2603,8 @@ const zipDownloadLockRef = useRef(false)
             ? `批量图片处理完成 · ${pdfTask.result.pageCount} 张`
             : `PDF 处理完成 · ${pdfTask.result.pageCount} 页`
           : ''
-  const pdfTaskIndicator = route !== '/pdf-extractor' && pdfTaskStatus ? (
-    <button type="button" onClick={() => navigate('/pdf-extractor')}
+  const pdfTaskIndicator = route !== '/pdf-tools' && pdfTaskStatus ? (
+    <button type="button" onClick={() => navigate('/pdf-tools')}
       className="fixed bottom-5 right-5 z-50 flex max-w-[calc(100vw-2.5rem)] items-center gap-3 rounded-xl border border-indigo-200 bg-white px-4 py-3 text-left shadow-xl hover:bg-indigo-50">
       {pdfTask.parsing || pdfTask.ocrRunning || pdfTask.exporting
         ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-indigo-500" />
@@ -2608,13 +2616,13 @@ const zipDownloadLockRef = useRef(false)
     </button>
   ) : null
 
-  if (route === '/format-converter') return <>
+  if (route === '/image-compress') return <>
     <FormatConverter navigate={navigate} preserveOriginalFileName={preserveOriginalFileName} setPreserveOriginalFileName={setPreserveOriginalFileName}
       historyEnabled={historyPreferences.enabled} onOpenHistory={() => setShowHistory(true)} />
     {historyOverlay}
     {pdfTaskIndicator}
   </>
-  if (route === '/pdf-extractor') return <>
+  if (route === '/pdf-tools') return <>
     <Suspense fallback={<PageLoading label="正在加载 PDF 工具…" />}>
       <PdfExtractor navigate={navigate} historyEnabled={historyPreferences.enabled} onOpenHistory={() => setShowHistory(true)} />
     </Suspense>
@@ -2635,11 +2643,11 @@ const zipDownloadLockRef = useRef(false)
  return (
     <div className="min-h-screen bg-gray-50/80">
       {pdfTaskIndicator}
-      <header className="bg-white/95 backdrop-blur-sm border-b border-gray-100 px-4 sm:px-6 py-1 sticky top-0 z-10 shadow-sm">
+      <header className="bg-white border-b border-gray-100 px-4 sm:px-6 py-1 sticky top-0 z-10 shadow-sm">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
-          <img src="/logo.png" alt="TU Scale" className="h-12 w-auto shrink-0 sm:h-16 lg:h-20 xl:h-22" />
+          <img src="/logo.png" alt="TU Scale" className="h-10 w-auto shrink-0 sm:h-12 lg:h-14" />
           <div className="flex flex-col min-w-0 mr-auto justify-center">
-            <p className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale 本地图片工具箱 - 图片放大工具</p>
+            <p className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale · 图片放大工具</p>
             <p className="mt-2 text-xs sm:text-sm font-semibold text-gray-400 leading-none">图片本地处理，不上传服务器</p>
           </div>
           <ToolNavigation active="upscale" navigate={navigate} />
@@ -3710,7 +3718,7 @@ const zipDownloadLockRef = useRef(false)
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <ToolLink href="/format-converter" navigate={navigate}
+            <ToolLink href="/image-compress" navigate={navigate}
               className="text-left border border-gray-200 rounded-xl p-4 hover:border-indigo-200 hover:bg-indigo-50/40 transition-colors">
               <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                 <FileImage className="w-4 h-4 text-indigo-500" /> 本地图片压缩
@@ -3724,7 +3732,7 @@ const zipDownloadLockRef = useRef(false)
               </div>
               <p className="text-xs leading-6 text-gray-500 mt-1">把商品图整理成平台常用尺寸、白底留白和可下载格式。</p>
             </ToolLink>
-            <ToolLink href="/pdf-extractor" navigate={navigate}
+            <ToolLink href="/pdf-tools" navigate={navigate}
               className="text-left border border-gray-200 rounded-xl p-4 hover:border-indigo-200 hover:bg-indigo-50/40 transition-colors">
               <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                 <FileText className="w-4 h-4 text-indigo-500" /> PDF/PPT 工具

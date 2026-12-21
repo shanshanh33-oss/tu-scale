@@ -7,7 +7,7 @@ export default function RewardButton() {
 
   return (
     <>
-      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-center gap-2">
+      <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-center gap-2">
         {showTooltip && (
           <div className="bg-white border border-gray-200 shadow-lg rounded-xl px-3 py-2 text-xs text-gray-600 whitespace-nowrap animate-fade-in">
             感谢支持
@@ -18,8 +18,8 @@ export default function RewardButton() {
           onClick={() => setShowModal(true)}
           onMouseEnter={() => setShowTooltip(true)}
           onMouseLeave={() => setShowTooltip(false)}
-          className="flex items-center gap-1 rounded-full shadow-lg cursor-pointer hover:scale-105 transition-transform bg-white p-1 pr-3 border border-gray-100 text-sm font-medium text-gray-700">
-          <img src="/paw-icon.png" alt="" className="h-9 w-9 rounded-full" />
+          className="flex items-center gap-1 rounded-full shadow-lg cursor-pointer hover:scale-105 transition-transform bg-white p-0.5 pr-2 sm:p-1 sm:pr-3 border border-gray-100 text-xs sm:text-sm font-medium text-gray-700">
+          <img src="/paw-icon.png" alt="" className="h-7 w-7 sm:h-9 sm:w-9 rounded-full" />
           打赏
         </button>
       </div>
