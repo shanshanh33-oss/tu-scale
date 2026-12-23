@@ -2645,7 +2645,7 @@ const zipDownloadLockRef = useRef(false)
       {pdfTaskIndicator}
       <header className="bg-white border-b border-gray-100 px-4 sm:px-6 py-1 sticky top-0 z-10 shadow-sm">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
-          <img src="/logo.png" alt="TU Scale" className="h-10 w-auto shrink-0 sm:h-12 lg:h-14" />
+          <img src="/logo.png" alt="TU Scale" className="h-9 w-auto shrink-0 sm:h-11 lg:h-12" />
           <div className="flex flex-col min-w-0 mr-auto justify-center">
             <p className="text-lg sm:text-xl font-bold tracking-tight truncate leading-tight" style={{ color: '#8040f0' }}>TU Scale · 图片放大工具</p>
             <p className="mt-2 text-xs sm:text-sm font-semibold text-gray-400 leading-none">图片本地处理，不上传服务器</p>
