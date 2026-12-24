@@ -10,4 +10,4 @@ export const MEMBER_RULES = {
   rechargePoints: 100,
 }
 
-export const isValidPhone = (value) => /^1[3-9]\d{9}$/.test(String(value || '').trim())
+export const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value || '').trim().toLowerCase())

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MEMBER_RULES, isValidPhone } from '../src/tools/memberRules.js'
+import { MEMBER_RULES, isValidEmail } from '../src/tools/memberRules.js'
 import { onRequestPost as sendCode } from '../functions/api/auth/send-code.js'
 import { onRequestPost as login } from '../functions/api/auth/login.js'
 
@@ -12,19 +12,20 @@ test('member rules match the approved batch pricing', () => {
   assert.equal(MEMBER_RULES.rechargePoints, 100)
 })
 
-test('phone validation accepts mainland mobiles only', () => {
-  assert.equal(isValidPhone('13800138000'), true)
-  assert.equal(isValidPhone('12345678901'), false)
-  assert.equal(isValidPhone(''), false)
+test('email validation', () => {
+  assert.equal(isValidEmail('a@b.com'), true)
+  assert.equal(isValidEmail('not-an-email'), false)
+  assert.equal(isValidEmail(''), false)
 })
 
-test('auth endpoints honestly report account system not open', async () => {
+test('auth endpoints honestly report not configured without D1/mail', async () => {
+  const context = { env: {}, request: new Request('https://x.test', { method: 'POST', body: '{}' }) }
   for (const handler of [sendCode, login]) {
-    const response = await handler()
+    const response = await handler(context)
     assert.equal(response.status, 503)
     const body = await response.json()
     assert.equal(body.ok, false)
-    assert.equal(body.error, 'ACCOUNT_NOT_OPEN')
+    assert.equal(body.error, 'ACCOUNT_NOT_CONFIGURED')
   }
 })
 

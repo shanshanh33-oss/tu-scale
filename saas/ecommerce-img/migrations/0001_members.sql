@@ -1,9 +1,9 @@
--- TU Scale 会员账号与积分（适配旧会员预览 D1 设计：邮箱为主改为手机号为主，新增积分账本）
+-- TU Scale 会员账号与积分（适配旧会员预览 D1 设计：邮箱验证码登录，新增积分账本）
 -- 目标库：Cloudflare D1（测试站 tu-scale-member-test 已建 D1，正式绑定待配置）或腾讯云 MySQL（语法兼容子集，MySQL 需改 AUTOINCREMENT/TEXT 默认值）。
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
-  phone TEXT NOT NULL UNIQUE,
-  email TEXT,
+  email TEXT NOT NULL UNIQUE,
+  phone TEXT,
   created_at INTEGER NOT NULL,
   last_login_at INTEGER
 );
@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS verification_codes (
-  phone TEXT PRIMARY KEY,
+  email TEXT PRIMARY KEY,
   code_hash TEXT NOT NULL,           -- 验证码哈希 + 盐，不存明文
   expires_at INTEGER NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
