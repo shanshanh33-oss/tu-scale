@@ -6,7 +6,7 @@ import AnnouncementBar from './AnnouncementBar.jsx'
 import { MEMBER_RULES, isValidEmail } from './memberRules'
 
 const ROADMAP = [
-  ['账号与积分账本', '邮箱验证码登录，Cloudflare D1 存账号、积分流水、批量次数。'],
+  ['账号与积分账本', '邮箱验证码登录，腾讯云服务器存账号、积分流水、批量次数。'],
   ['批量限次', '免费额度用完后扣积分继续批量，次数以服务器记录为准。'],
   ['微信支付充值', '商户号审核通过后接入，9.9 元 = 100 积分，回调验签后到账。'],
   ['会员等级', '按累计充值分级，批量扣分折扣与每日免费批数递增。'],
