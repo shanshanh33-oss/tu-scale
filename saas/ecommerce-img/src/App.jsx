@@ -5,6 +5,8 @@ import { canStreamAiPngExport, loadModel, processWithAI, upscaleWithAIToPng, isM
 import { BROWSER_AI_INPUT_LIMITS, BROWSER_AI_OUTPUT_LIMITS, canUseDesktopAiService, getAiBackendLabel, getAiModelInputDimensions, getAiOutputMode, getAiRuntimeErrorMessage } from './ai/runtimePolicy'
 import FormatConverter from './tools/FormatConverter'
 import ContactPage from './tools/ContactPage'
+import MemberPage from './tools/MemberPage'
+import AnnouncementBar from './tools/AnnouncementBar.jsx'
 import RewardButton from './tools/RewardButton'
 import BackgroundTool from './tools/BackgroundTool'
 import MoireMaskEditor from './tools/MoireMaskEditor'
@@ -183,6 +185,10 @@ const PAGE_META = {
   '/contact': {
     title: '反馈与联系 - TU Scale 本地图片工具箱',
     description: '向 TU Scale 提交功能建议、问题反馈、格式支持请求、批量图片处理需求或合作意向。',
+  },
+  '/member': {
+    title: '会员中心 - TU Scale 批量积分与收费规则',
+    description: 'TU Scale 会员规则：单张处理免费不限，批量每天免费 1 批，注册送 50 积分，超额扣积分，充值 9.9 元 = 100 积分。',
   },
 }
 
@@ -2639,6 +2645,11 @@ const zipDownloadLockRef = useRef(false)
     {historyOverlay}
     {pdfTaskIndicator}
   </>
+  if (route === '/member') return <>
+    <MemberPage navigate={navigate} historyEnabled={historyPreferences.enabled} onOpenHistory={() => setShowHistory(true)} />
+    {historyOverlay}
+    {pdfTaskIndicator}
+  </>
 
  return (
     <div className="min-h-screen bg-gray-50/80">
@@ -2656,6 +2667,7 @@ const zipDownloadLockRef = useRef(false)
       </header>
 
       <main className="max-w-5xl mx-auto px-4 py-6 pb-24 space-y-6">
+        <AnnouncementBar navigate={navigate} />
 
         {historyNotice && (
           <div role="status" className="fixed left-1/2 top-24 z-40 -translate-x-1/2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-medium text-indigo-700 shadow-lg">
@@ -3745,6 +3757,13 @@ const zipDownloadLockRef = useRef(false)
                 <MessageSquare className="w-4 h-4 text-indigo-500" /> 反馈联系
               </div>
               <p className="text-xs leading-6 text-gray-500 mt-1">告诉我你想要的格式、裁切比例或新的图片处理功能。</p>
+            </ToolLink>
+            <ToolLink href="/member" navigate={navigate}
+              className="text-left border border-gray-200 rounded-xl p-4 hover:border-indigo-200 hover:bg-indigo-50/40 transition-colors">
+              <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+                <Sparkles className="w-4 h-4 text-indigo-500" /> 会员中心
+              </div>
+              <p className="text-xs leading-6 text-gray-500 mt-1">单张免费不限，批量每天免费 1 批，注册送 50 积分，超额扣积分。</p>
             </ToolLink>
           </div>
         </section>

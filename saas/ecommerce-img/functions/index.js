@@ -1,5 +1,5 @@
 // Keep preview deployments and the old origin's local history available.
-const pages = new Set(['/', '/image-compress', '/product-image', '/pdf-tools', '/contact'])
+const pages = new Set(['/', '/image-compress', '/product-image', '/pdf-tools', '/contact', '/member'])
 const legacyPages = new Map([
   ['/format-converter', '/image-compress'],
   ['/pdf-extractor', '/pdf-tools'],
