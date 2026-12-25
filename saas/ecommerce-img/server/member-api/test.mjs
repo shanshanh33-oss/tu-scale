@@ -37,6 +37,23 @@ test('邮箱验证码注册送50分，me查余额，logout失效', async () => {
   })
 })
 
+test('自助注销后会话失效且原邮箱可重新注册', async () => {
+  await withServer(async (base, mail) => {
+    await post(base, '/api/auth/send-code', { email: 'del@example.com' })
+    let code = mail().text.match(/\d{6}/)[0]
+    let r = await post(base, '/api/auth/login', { email: 'del@example.com', code })
+    const cookie = r.headers.get('set-cookie').split(';')[0]
+    r = await post(base, '/api/auth/delete-account', {}, { Cookie: cookie })
+    assert.equal(r.status, 200)
+    r = await fetch(base + '/api/auth/me', { headers: { Cookie: cookie } })
+    assert.equal(r.status, 401)
+    await post(base, '/api/auth/send-code', { email: 'del@example.com' })
+    code = mail().text.match(/\d{6}/)[0]
+    r = await post(base, '/api/auth/login', { email: 'del@example.com', code })
+    assert.equal((await r.json()).isNew, true)
+  })
+})
+
 test('缺发信配置明确503', async () => {
   const server = http.createServer(createHandler({ store: createMemoryStore(), env: {} }))
   await new Promise((r) => server.listen(0, r))

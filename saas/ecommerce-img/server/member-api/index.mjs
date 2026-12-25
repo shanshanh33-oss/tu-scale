@@ -157,6 +157,13 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
         return send(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) })
       }
 
+      if (route === 'POST /api/auth/delete-account') {
+        const user = await currentUser(req)
+        if (!user) return send(res, 401, { ok: false, error: 'NOT_LOGGED_IN' })
+        await store.deleteAccount(user.id, user.email)
+        return send(res, 200, { ok: true, message: '账号已注销。' }, { 'Set-Cookie': cookie('', 0) })
+      }
+
       // ---- 以下需登录 ----
       const user = await currentUser(req)
       const needLogin = () => send(res, 401, { ok: false, error: 'NOT_LOGGED_IN', message: '请先登录会员账号。' })

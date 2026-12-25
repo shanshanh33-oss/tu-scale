@@ -80,18 +80,15 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
     return () => clearInterval(timer)
   }, [order])
 
-  const requestRefund = async (outTradeNo) => {
-    if (!window.confirm('按未使用积分比例原路退回微信，确认退款？')) return
-    setBusy('refund'); setNotice('')
+  const deleteAccount = async () => {
+    if (!window.confirm('注销后邮箱等账号信息将被删除，剩余积分随账号一并失效，且不可恢复。确认注销？')) return
+    setBusy('delete'); setNotice('')
     try {
-      const response = await fetch(`/api/member/orders/${outTradeNo}/refund`, { method: 'POST' })
+      const response = await fetch('/api/auth/delete-account', { method: 'POST' })
       const result = await response.json().catch(() => ({}))
-      setNotice(result.message || (result.ok ? '退款已申请。' : '退款失败，请稍后再试。'))
-      if (result.ok) {
-        if (typeof result.balance === 'number') setAccount((prev) => (prev ? { ...prev, balance: result.balance } : prev))
-        loadOrders()
-      }
-    } catch { setNotice('退款失败，请稍后再试。') } finally { setBusy('') }
+      if (response.ok && result.ok) { setAccount(null); setOrders([]); setOrder(null); setNotice('账号已注销。') }
+      else setNotice(result.message || '注销失败，请稍后再试。')
+    } catch { setNotice('注销失败，请稍后再试。') } finally { setBusy('') }
   }
 
   const orderStatusText = { created: '待支付', paid: '已支付', closed: '已关闭', refunded: '已退款', partial_refunded: '部分退款' }
@@ -164,8 +161,14 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
               <li>注册后免费期 {MEMBER_RULES.freeTrialDays} 天不限量（待最终确认）。</li>
               <li>免费期到期后每天：单张放大 {MEMBER_RULES.freeSinglePerDay} 张、批量 {MEMBER_RULES.freeBatchPerDay} 次（≤{MEMBER_RULES.freeBatchMaxImages} 张）免费，失败不扣次数。</li>
               <li>超额扣积分：单张 {MEMBER_RULES.singleCostPoints} 分/张；批量 {MEMBER_RULES.batchPointsPerImage} 分/张，按上传数量算，单次上限 {MEMBER_RULES.batchMaxImages} 张。</li>
-              <li>充值：{MEMBER_RULES.rechargeYuan} 元 = {MEMBER_RULES.rechargePoints} 积分，微信扫码支付；未使用积分可按比例原路退款。</li>
+              <li>充值：{MEMBER_RULES.rechargeYuan} 元 = {MEMBER_RULES.rechargePoints} 积分，支付宝支付；充值积分长期有效、不过期，充值后原则上不退款（法律法规另有要求的除外）。</li>
             </ul>
+            {account && (
+              <button type="button" disabled={!!busy} onClick={deleteAccount}
+                className="text-xs font-semibold text-red-600 underline disabled:opacity-60">
+                {busy === 'delete' ? '注销中…' : '注销账号'}
+              </button>
+            )}
             {account && payConfigured && plans.length > 0 ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap gap-2">
@@ -189,10 +192,6 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
                       <li key={o.outTradeNo} className="py-2 flex items-center gap-2">
                         <span className="text-gray-700">{(o.amountFen / 100).toFixed(2)} 元 / {o.points} 分</span>
                         <span className="text-xs text-gray-400">{orderStatusText[o.status] || o.status}</span>
-                        {(o.status === 'paid' || o.status === 'partial_refunded') && (
-                          <button type="button" disabled={!!busy} onClick={() => requestRefund(o.outTradeNo)}
-                            className="ml-auto text-xs font-semibold text-indigo-700 underline disabled:opacity-60">退款</button>
-                        )}
                       </li>
                     ))}
                   </ul>

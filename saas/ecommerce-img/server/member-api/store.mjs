@@ -28,6 +28,14 @@ export function createMemoryStore() {
     async touchUser(id, now) { const u = users.get(id); if (u) u.last_login_at = now },
     async createSession(hash, userId, expiresAt, now) { sessions.set(hash, { user_id: userId, expires_at: expiresAt, created_at: now }) },
     async deleteSession(hash) { sessions.delete(hash) },
+    async deleteAccount(userId, email) {
+      const u = users.get(userId); if (!u) return false
+      u.email = `deleted-${userId}@deleted.invalid`; u.phone = null; u.last_login_at = null
+      for (const [h, sess] of sessions) if (sess.user_id === userId) sessions.delete(h)
+      codes.delete(email)
+      for (const [id, usage] of usages) if (usage.user_id === userId) usages.delete(id)
+      return true
+    },
     async userBySession(hash, now) {
       const s = sessions.get(hash)
       return s && s.expires_at > now ? users.get(s.user_id) || null : null
@@ -169,6 +177,14 @@ export async function createMysqlStore(env) {
     touchUser: (id, now) => pool.query('UPDATE users SET last_login_at=? WHERE id=?', [now, id]),
     createSession: (hash, userId, exp, now) => pool.query('INSERT INTO sessions (id,user_id,expires_at,created_at) VALUES (?,?,?,?)', [hash, userId, exp, now]),
     deleteSession: (hash) => pool.query('DELETE FROM sessions WHERE id=?', [hash]),
+    deleteAccount: (userId, email) => tx(async (conn) => {
+      await conn.query('DELETE FROM sessions WHERE user_id=?', [userId])
+      await conn.query('DELETE FROM verification_codes WHERE email=?', [email])
+      await conn.query('DELETE FROM usage_records WHERE user_id=?', [userId])
+      await conn.query('DELETE FROM batch_usage WHERE user_id=?', [userId])
+      const [r] = await conn.query("UPDATE users SET email=CONCAT('deleted-',id,'@deleted.invalid'),phone=NULL,last_login_at=NULL WHERE id=?", [userId])
+      return r.affectedRows > 0
+    }),
     userBySession: (hash, now) => one('SELECT u.id,u.email,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>?', [hash, now]),
     async balance(userId, now) { return availablePoints(await entriesOf(userId), now) },
     ledgerEntries: (userId) => entriesOf(userId),
