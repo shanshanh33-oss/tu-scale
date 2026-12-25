@@ -1,0 +1,47 @@
+# 并入现有 /opt/tuscale/www-bca6d7a/edge 的 Compose（同机腾讯云轻量）。
+# MySQL 不映射宿主机端口，只在 Compose 内网；数据卷 member-db-data 持久化，记得备份。
+# 密钥只放服务器 .env（不进仓库）：MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / RESEND_API_KEY /
+# ALIPAY_PRIVATE_KEY（应用私钥）/ ALIPAY_PUBLIC_KEY（支付宝公钥），可选 ALIPAY_RECHARGE_PLANS
+# 私钥/公钥也可放 edge/alipay/ 文件，只读挂载进容器
+services:
+  member-db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set in server .env}
+      MYSQL_DATABASE: tu_scale_member
+      MYSQL_USER: tu_member
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set in server .env}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - member-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  member-api:
+    build: ./member-api
+    restart: unless-stopped
+    environment:
+      PORT: "8787"
+      MYSQL_HOST: member-db
+      MYSQL_USER: tu_member
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set in server .env}
+      MYSQL_DATABASE: tu_scale_member
+      RESEND_API_KEY: ${RESEND_API_KEY:?set in server .env}
+      MAIL_FROM: "TU Scale <noreply@tu-scale.cn>"
+      ALIPAY_APP_ID: "2021007137661018"
+      ALIPAY_PRIVATE_KEY: ${ALIPAY_PRIVATE_KEY:-}
+      ALIPAY_PUBLIC_KEY: ${ALIPAY_PUBLIC_KEY:-}
+      ALIPAY_PRIVATE_KEY_PATH: /run/secrets/alipay/app_private_key.pem
+      ALIPAY_PUBLIC_KEY_PATH: /run/secrets/alipay/alipay_public_key.pem
+      ALIPAY_NOTIFY_URL: "https://www.tu-scale.cn/api/member/pay/notify"
+      ALIPAY_RETURN_URL: "https://www.tu-scale.cn/member"
+    volumes:
+      - ./alipay:/run/secrets/alipay:ro
+    depends_on:
+      member-db:
+        condition: service_healthy
+volumes:
+  member-db-data:

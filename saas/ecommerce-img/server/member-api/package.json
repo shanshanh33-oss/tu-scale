@@ -1,0 +1,1 @@
+{"dependencies":{"mysql2":"^3.11.0"},"name":"tu-scale-member-api","private":true,"scripts":{"start":"node index.mjs","test":"node --test test.mjs"},"type":"module","version":"0.1.0"}

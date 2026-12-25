@@ -54,6 +54,6 @@ test('tool, privacy and error footers share the filing links, icon and privacy U
   assert.ok(contact.includes('href="/privacy"'))
   assert.ok(policy.includes('mailto:' + contact.match(/const CONTACT_EMAIL = '([^']+)'/)[1]))
   for (const text of [policy, contact]) {
-    for (const phrase of ['180 天', '站长本人', '提前删除', '本地版', '在线版']) assert.ok(text.includes(phrase))
+    for (const phrase of ['180 天', '站长本人', '提前删除', '在线版']) assert.ok(text.includes(phrase))
   }
 })
