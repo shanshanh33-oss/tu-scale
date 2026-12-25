@@ -14,6 +14,7 @@ import HistoryPanel from './tools/HistoryPanel'
 import HistoryButton from './tools/HistoryButton'
 import ToolNavigation from './tools/ToolNavigation.jsx'
 import { runSequentialBatch } from './tools/batchQueue'
+import { reserveMemberUsage, settleMemberUsage } from './tools/memberUsage'
 import { getOutputFileName, trackEvent } from './tools/shared'
 import { decodeInputImage, getInputDecodeErrorMessage, isHeicFile } from './tools/heic'
 import { createImageZipBlob } from './tools/imageZip'
@@ -2237,6 +2238,13 @@ const zipDownloadLockRef = useRef(false)
       if (processEstimate?.aiOutputMode === 'confirm' && !window.confirm(
         `AI 输出预计 ${formatMegapixels(processEstimate.outputPixels)}，处理时间会较长。\n\n${format === 'png' ? 'PNG 将使用真正的分块导出，并只生成轻量预览。' : `${format.toUpperCase()} 仍需完整画布导出，内存风险较高。`}\n系统会跳过全尺寸锐化、抗锯齿和色边修复。仍要继续吗？`
       )) return
+      let memberReservation
+      try {
+        memberReservation = await reserveMemberUsage('single', 1)
+      } catch (err) {
+        setError(err.message)
+        return
+      }
       setProcessing(true)
       const processingStartedAt = performance.now()
       trackEvent('process_start', {
@@ -2317,6 +2325,7 @@ const zipDownloadLockRef = useRef(false)
         singleExportIdRef.current = createExportId()
         setProgress(100)
         setProcessStage('完成')
+        void settleMemberUsage(memberReservation, 1)
         trackEvent('process_success', {
           mode: 'single',
           ai: aiUpscale,
@@ -2337,6 +2346,7 @@ const zipDownloadLockRef = useRef(false)
           mode: 'single',
         })
       } catch (err) {
+        void settleMemberUsage(memberReservation, 0)
         setError(getProcessErrorMessage(err))
         setProgress(0)
         setProcessStage('')
@@ -2365,6 +2375,14 @@ const zipDownloadLockRef = useRef(false)
       '批量任务中包含超过 70 MP 的 AI 输出。系统会启用大图安全模式，但仍可能占用较多内存。是否继续？'
     )) return
 
+    let memberReservation
+    try {
+      memberReservation = await reserveMemberUsage('batch', pending.length)
+    } catch (err) {
+      setBatchToast(err.message)
+      return
+    }
+    let batchSuccessCount = 0
     setBatchProcessing(true)
     trackEvent('batch_start', { count: pending.length, batchSize: pending.length, ai: aiUpscale, aiDetailMode, format, scale: scaleMode === 'scale' ? String(scale) : 'custom' })
       setBatchItems(prev => prev.map(it => it.status === 'pending' && it.preview && it.origDims
@@ -2417,6 +2435,7 @@ const zipDownloadLockRef = useRef(false)
           return processImageWithCanvas(item.preview, targetW, targetH, { contentType, smartSharpen, aiUpscale, aiDetailMode, reduceArtifacts, repairColorFringes, colorFringeStrength, faceAwareProtection, faceSkinStrength: faceSkinStrength / 100, deblur, autoLevels, vibrance, clahe, smartDenoise, denoiseStrength: denoiseStrength / 100, denoiseModel, edgeInterpolation, antiAlias, largeOutputSafeMode: aiOutputMode !== 'normal' }, format, cropOptions, updateItemStage)
       },
       onItemSuccess: (item, res, context) => {
+        batchSuccessCount += 1
         const sizeKB = res.size < 1024 * 1024
           ? (res.size / 1024).toFixed(1) + ' KB'
           : (res.size / (1024 * 1024)).toFixed(1) + ' MB'
@@ -2465,6 +2484,7 @@ const zipDownloadLockRef = useRef(false)
       },
       })
     } finally {
+      void settleMemberUsage(memberReservation, batchSuccessCount)
       batchCancelRef.current = false
       setBatchProcessing(false)
     }

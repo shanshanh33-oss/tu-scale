@@ -44,3 +44,47 @@ CREATE TABLE IF NOT EXISTS batch_usage (
   INDEX idx_batch_user_day (user_id, day),
   CONSTRAINT fk_batch_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS recharge_orders (
+  out_trade_no VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(36) NOT NULL,
+  plan_id VARCHAR(32) NOT NULL,
+  amount_fen INT NOT NULL,
+  points INT NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  transaction_id VARCHAR(64) NULL,
+  code_url VARCHAR(512) NULL,
+  refunded_fen INT NOT NULL DEFAULT 0,
+  refunded_points INT NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  paid_at BIGINT NULL,
+  updated_at BIGINT NOT NULL,
+  INDEX idx_orders_user (user_id, created_at),
+  CONSTRAINT fk_orders_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS refunds (
+  out_refund_no VARCHAR(64) PRIMARY KEY,
+  out_trade_no VARCHAR(64) NOT NULL,
+  user_id VARCHAR(36) NOT NULL,
+  refund_fen INT NOT NULL,
+  refund_points INT NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  INDEX idx_refunds_order (out_trade_no),
+  CONSTRAINT fk_refunds_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS usage_records (
+  id VARCHAR(36) PRIMARY KEY,
+  user_id VARCHAR(36) NOT NULL,
+  day CHAR(10) NOT NULL,
+  kind VARCHAR(16) NOT NULL,
+  image_count INT NOT NULL,
+  success_count INT NULL,
+  reserved_points INT NOT NULL DEFAULT 0,
+  charged_points INT NOT NULL DEFAULT 0,
+  status VARCHAR(16) NOT NULL,
+  created_at BIGINT NOT NULL,
+  settled_at BIGINT NULL,
+  INDEX idx_usage_user_day (user_id, day, status),
+  CONSTRAINT fk_usage_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
