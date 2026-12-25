@@ -1,11 +1,11 @@
 // TU Scale 会员后端：腾讯云同机运行（Docker），Nginx 把 /api/auth/ 与 /api/member/ 转发到本服务。
-// 账号/积分/订单/用量存同机 MySQL；发信 Resend；微信 Native 扫码充值。密钥只走环境变量。
+// 账号/积分/订单/用量存同机 MySQL；发信 Resend；支付宝电脑网站支付充值。密钥只走环境变量。
 // 缺配置明确 503，不假装已通。零框架依赖，唯一依赖 mysql2。
 import http from 'node:http'
 import crypto from 'node:crypto'
 import { createMemoryStore, createMysqlStore } from './store.mjs'
 import { RULES, inFreeTrial } from './rules.mjs'
-import { createWechatClient, decryptResource, verifyCallback, wechatConfig } from './wechatpay.mjs'
+import { alipayConfig, createAlipayClient, pagePayUrl, verifyNotify, yuanToFen } from './alipay.mjs'
 
 export { createMemoryStore, createMysqlStore }
 
@@ -13,8 +13,8 @@ const sha256 = (t) => crypto.createHash('sha256').update(t).digest('hex')
 const isValidEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || '').trim().toLowerCase())
 
 export function createHandler({ store, env = process.env, fetchFn = fetch }) {
-  const wx = wechatConfig(env)
-  const wxClient = wx.configured ? createWechatClient(wx, fetchFn) : null
+  const ali = alipayConfig(env)
+  const aliClient = ali.configured ? createAlipayClient(ali, fetchFn) : null
   const mailConfigured = () => Boolean(env.RESEND_API_KEY && env.MAIL_FROM)
   const send = (res, status, body, headers = {}) => {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers })
@@ -55,31 +55,24 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
     }
     try {
       if (route === 'GET /api/auth/health') {
-        return send(res, 200, { ok: true, configured: Boolean(store && mailConfigured()), payConfigured: wx.configured })
+        return send(res, 200, { ok: true, configured: Boolean(store && mailConfigured()), payConfigured: ali.configured })
       }
       if (route === 'GET /api/member/plans') {
-        return send(res, 200, { ok: true, payConfigured: wx.configured, plans: wx.plans || [] })
+        return send(res, 200, { ok: true, payConfigured: ali.configured, plans: ali.plans || [] })
       }
       if (!store) return notConfigured(res, '数据库未配置')
 
-      // ---- 微信支付回调（无登录态，靠签名验真）----
-      if (route === 'POST /api/member/pay/notify' || route === 'POST /api/member/pay/refund-notify') {
-        if (!wx.configured) return send(res, 503, { code: 'FAIL', message: '支付未配置' })
-        const verified = verifyCallback(wx, req.headers, rawBody)
-        if (!verified.ok) return send(res, 401, { code: 'FAIL', message: '验签失败' })
-        let data
-        try { data = decryptResource(wx, body.resource) } catch { return send(res, 400, { code: 'FAIL', message: '解密失败' }) }
-        if (route.endsWith('refund-notify')) {
-          const status = { SUCCESS: 'success', ABNORMAL: 'abnormal', CLOSED: 'closed' }[data.refund_status] || 'processing'
-          await store.finalizeRefund(data.out_refund_no, status, Date.now())
-          return send(res, 200, { code: 'SUCCESS', message: '成功' })
+      // ---- 支付宝异步通知（无登录态，靠 RSA2 验签；须回纯文本 success）----
+      if (route === 'POST /api/member/pay/notify') {
+        if (!ali.configured) return send(res, 503, { ok: false })
+        const params = Object.fromEntries(new URLSearchParams(rawBody))
+        const verified = verifyNotify(ali, params)
+        if (!verified.ok) { console.error('alipay notify verify failed', verified.reason); return send(res, 400, { ok: false }) }
+        if (['TRADE_SUCCESS', 'TRADE_FINISHED'].includes(params.trade_status)) {
+          const settled = await settlePaidOrder(params.out_trade_no, params.trade_no, yuanToFen(params.total_amount))
+          if (!settled.ok) return send(res, 500, { ok: false })
         }
-        if (data.trade_state === 'SUCCESS') {
-          if (data.mchid !== wx.mchid || data.appid !== wx.appid) return send(res, 400, { code: 'FAIL', message: '商户信息不符' })
-          const settled = await settlePaidOrder(data.out_trade_no, data.transaction_id, data.amount?.total)
-          if (!settled.ok) return send(res, 500, { code: 'FAIL', message: '订单处理失败' })
-        }
-        return send(res, 200, { code: 'SUCCESS', message: '成功' })
+        res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('success')
       }
 
       // ---- 邮箱验证码登录/注册 ----
@@ -147,7 +140,7 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
             singleFreeUsed: confirmed.filter((u) => u.kind === 'single' && Number(u.charged_points) === 0).length,
             batchFreeUsed: confirmed.filter((u) => u.kind === 'batch' && Number(u.charged_points) === 0).length,
           },
-          payConfigured: wx.configured,
+          payConfigured: ali.configured,
         })
       }
 
@@ -190,27 +183,19 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
         return send(res, 200, { ok: true, status: result.usage.status, chargedPoints: Number(result.usage.charged_points), balance: result.balance })
       }
 
-      // 微信 Native 充值：下单出二维码
+      // 支付宝电脑网站支付充值：下单返回收银台跳转 URL
       if (route === 'POST /api/member/recharge') {
         if (!user) return needLogin()
-        if (!wx.configured) return notConfigured(res, '微信支付未配置')
-        const plan = wx.plans.find((p) => p.id === body.planId) || wx.plans[0]
+        if (!ali.configured) return notConfigured(res, '支付宝支付未配置')
+        const plan = ali.plans.find((p) => p.id === body.planId) || ali.plans[0]
         const now = Date.now()
         const outTradeNo = `TS${now}${crypto.randomBytes(4).toString('hex').toUpperCase()}`
-        await store.createOrder({
+        const order = await store.createOrder({
           out_trade_no: outTradeNo, user_id: user.id, plan_id: plan.id,
           amount_fen: plan.amountFen, points: plan.points, status: 'created', created_at: now, updated_at: now,
         })
-        const placed = await wxClient.nativeOrder({
-          outTradeNo, description: `TU Scale 积分充值 ${plan.points} 分`, amountFen: plan.amountFen, attach: user.id,
-        })
-        if (!placed.ok || !placed.data.code_url) {
-          await store.updateOrder(outTradeNo, { status: 'closed', updated_at: Date.now() })
-          console.error('wechat native order failed', placed.status, placed.data?.code)
-          return send(res, 502, { ok: false, error: 'PAY_ORDER_FAILED', message: '微信下单失败，请稍后再试。' })
-        }
-        const order = await store.updateOrder(outTradeNo, { code_url: placed.data.code_url, updated_at: Date.now() })
-        return send(res, 200, { ok: true, order: publicOrder(order) })
+        const payUrl = pagePayUrl(ali, { outTradeNo, subject: `TU Scale 积分充值 ${plan.points} 分`, amountFen: plan.amountFen })
+        return send(res, 200, { ok: true, order: publicOrder(order), payUrl })
       }
 
       if (route === 'GET /api/member/orders') {
@@ -223,13 +208,13 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
         if (!user) return needLogin()
         let order = await store.getOrder(orderMatch[1])
         if (!order || order.user_id !== user.id) return send(res, 404, { ok: false, error: 'ORDER_NOT_FOUND' })
-        // 未支付订单主动查微信，回调漏了也能到账
-        if (order.status === 'created' && wx.configured) {
-          const queried = await wxClient.queryOrder(order.out_trade_no)
-          if (queried.ok && queried.data.trade_state === 'SUCCESS') {
-            await settlePaidOrder(order.out_trade_no, queried.data.transaction_id, queried.data.amount?.total)
+        // 未支付订单主动查支付宝，回调漏了也能到账
+        if (order.status === 'created' && ali.configured) {
+          const queried = await aliClient.queryOrder(order.out_trade_no)
+          if (queried.ok && ['TRADE_SUCCESS', 'TRADE_FINISHED'].includes(queried.result.trade_status)) {
+            await settlePaidOrder(order.out_trade_no, queried.result.trade_no, yuanToFen(queried.result.total_amount))
             order = await store.getOrder(order.out_trade_no)
-          } else if (queried.ok && ['CLOSED', 'REVOKED', 'PAYERROR'].includes(queried.data.trade_state)) {
+          } else if (queried.ok && queried.result.trade_status === 'TRADE_CLOSED') {
             order = await store.updateOrder(order.out_trade_no, { status: 'closed', updated_at: Date.now() })
           }
         }
@@ -238,7 +223,7 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
 
       if (orderMatch && req.method === 'POST' && orderMatch[2]) {
         if (!user) return needLogin()
-        if (!wx.configured) return notConfigured(res, '微信支付未配置')
+        if (!ali.configured) return notConfigured(res, '支付宝支付未配置')
         const begun = await store.beginRefund(user.id, orderMatch[1], Date.now())
         if (!begun.ok) {
           const message = begun.reason === 'nothing_to_refund' ? '该订单积分已使用完，没有可退金额。' : '该订单不能退款。'
@@ -247,23 +232,23 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
         if (begun.existing) {
           return send(res, 200, { ok: true, refund: { outRefundNo: begun.refund.out_refund_no, refundFen: Number(begun.refund.refund_fen), refundPoints: Number(begun.refund.refund_points), status: begun.refund.status }, order: publicOrder(begun.order) })
         }
-        const result = await wxClient.refund({
+        const result = await aliClient.refund({
           outTradeNo: begun.order.out_trade_no, outRefundNo: begun.refund.out_refund_no,
-          refundFen: Number(begun.refund.refund_fen), totalFen: Number(begun.order.amount_fen),
+          refundFen: Number(begun.refund.refund_fen),
         })
         if (!result.ok) {
           await store.finalizeRefund(begun.refund.out_refund_no, 'failed', Date.now())
-          console.error('wechat refund failed', result.status, result.data?.code)
-          return send(res, 502, { ok: false, error: 'REFUND_FAILED', message: '微信退款申请失败，积分已退回账户，请稍后再试。' })
+          console.error('alipay refund failed', result.status, result.result?.sub_code)
+          return send(res, 502, { ok: false, error: 'REFUND_FAILED', message: '支付宝退款申请失败，积分已退回账户，请稍后再试。' })
         }
-        const status = result.data.status === 'SUCCESS' ? 'success' : 'processing'
+        const status = result.result.fund_change === 'Y' ? 'success' : 'processing'
         const finalized = await store.finalizeRefund(begun.refund.out_refund_no, status, Date.now())
         const order = await store.getOrder(begun.order.out_trade_no)
         return send(res, 200, {
           ok: true,
           refund: { outRefundNo: begun.refund.out_refund_no, refundFen: Number(begun.refund.refund_fen), refundPoints: Number(begun.refund.refund_points), status: finalized.refund.status },
           order: publicOrder(order), balance: await store.balance(user.id, Date.now()),
-          message: `已按未使用积分退款 ${(Number(begun.refund.refund_fen) / 100).toFixed(2)} 元，原路退回微信。`,
+          message: `已按未使用积分退款 ${(Number(begun.refund.refund_fen) / 100).toFixed(2)} 元，原路退回支付宝。`,
         })
       }
 

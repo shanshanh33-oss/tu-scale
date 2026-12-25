@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Coins, Crown, Layers, Loader2, Mail, QrCode } from 'lucide-react'
-import QRCode from 'qrcode'
+import { Coins, Crown, Layers, Loader2, Mail } from 'lucide-react'
 import ToolNavigation from './ToolNavigation.jsx'
 import HistoryButton from './HistoryButton'
 import AnnouncementBar from './AnnouncementBar.jsx'
@@ -15,7 +14,6 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
   const [plans, setPlans] = useState([])
   const [payConfigured, setPayConfigured] = useState(false)
   const [order, setOrder] = useState(null)
-  const [qrDataUrl, setQrDataUrl] = useState('')
   const [orders, setOrders] = useState([])
 
   const loadOrders = () => fetch('/api/member/orders').then((r) => r.json())
@@ -23,6 +21,9 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
 
   useEffect(() => {
     fetch('/api/auth/me').then((r) => r.json()).then((r) => { if (r.ok) { setAccount(r); loadOrders() } }).catch(() => {})
+    // 从支付宝收银台跳回：恢复待支付订单并轮询查单到账
+    const pending = sessionStorage.getItem('tu_pending_order')
+    if (pending) setOrder({ outTradeNo: pending, status: 'created', points: 0, amountFen: 0 })
     fetch('/api/member/plans').then((r) => r.json())
       .then((r) => { if (r.ok) { setPlans(r.plans); setPayConfigured(r.payConfigured) } }).catch(() => {})
     if (window.location.hash === '#member-rules') {
@@ -48,7 +49,7 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
   }
 
   const startRecharge = async (planId) => {
-    setBusy('recharge'); setNotice(''); setOrder(null); setQrDataUrl('')
+    setBusy('recharge'); setNotice(''); setOrder(null)
     try {
       const response = await fetch('/api/member/recharge', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -56,9 +57,9 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
       })
       const result = await response.json().catch(() => ({}))
       if (!response.ok || !result.ok) { setNotice(result.message || '下单失败，请稍后再试。'); return }
-      setOrder(result.order)
-      setQrDataUrl(await QRCode.toDataURL(result.order.codeUrl, { width: 220, margin: 1 }))
-      setNotice('请用微信扫码支付，支付后积分自动到账。')
+      sessionStorage.setItem('tu_pending_order', result.order.outTradeNo)
+      setNotice('正在跳转支付宝收银台…')
+      window.location.assign(result.payUrl)
     } catch { setNotice('下单失败，请稍后再试。') } finally { setBusy('') }
   }
 
@@ -68,6 +69,7 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
       try {
         const r = await (await fetch(`/api/member/orders/${order.outTradeNo}`)).json()
         if (r.ok && r.order.status !== 'created') {
+          sessionStorage.removeItem('tu_pending_order')
           setOrder(r.order)
           if (r.order.status === 'paid') {
             setNotice(`充值成功，${r.order.points} 积分已到账。`)
@@ -175,16 +177,13 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
                   {plans.map((plan) => (
                     <button key={plan.id} type="button" disabled={!!busy} onClick={() => startRecharge(plan.id)}
                       className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-60">
-                      {busy === 'recharge' ? <Loader2 className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
-                      微信充值 {plan.label}
+                      {busy === 'recharge' ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                      支付宝充值 {plan.label}
                     </button>
                   ))}
                 </div>
-                {order && qrDataUrl && order.status === 'created' && (
-                  <div className="flex flex-col items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 p-4">
-                    <img src={qrDataUrl} alt="微信支付二维码" className="w-[220px] h-[220px]" />
-                    <p className="text-xs text-gray-500">微信扫码支付 {(order.amountFen / 100).toFixed(2)} 元 · 订单 {order.outTradeNo}</p>
-                  </div>
+                {order && order.status === 'created' && (
+                  <p className="text-xs text-gray-500">订单 {order.outTradeNo} 待支付，支付完成后积分自动到账。</p>
                 )}
                 {orders.length > 0 && (
                   <ul className="divide-y divide-gray-100 text-sm">
@@ -200,7 +199,7 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
             ) : (
               <button type="button" disabled
                 className="w-full py-2.5 bg-gray-100 text-gray-400 rounded-xl text-sm font-semibold cursor-not-allowed">
-                {account ? '充值（微信支付配置中）' : '登录后可充值'}
+                {account ? '充值（支付宝支付配置中）' : '登录后可充值'}
               </button>
             )}
           </section>

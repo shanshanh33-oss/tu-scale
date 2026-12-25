@@ -1,8 +1,8 @@
 # 并入现有 /opt/tuscale/www-bca6d7a/edge 的 Compose（同机腾讯云轻量）。
 # MySQL 不映射宿主机端口，只在 Compose 内网；数据卷 member-db-data 持久化，记得备份。
 # 密钥只放服务器 .env（不进仓库）：MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / RESEND_API_KEY /
-# WECHAT_APP_ID / WECHAT_API_V3_KEY / WECHAT_CERT_SERIAL / WECHAT_PUBLIC_KEY_ID（可选 WECHAT_RECHARGE_PLANS）
-# 微信证书文件放 edge/wechat/（apiclient_key.pem 私钥、pubkey.pem 微信支付公钥），只读挂载进容器
+# ALIPAY_PRIVATE_KEY（应用私钥）/ ALIPAY_PUBLIC_KEY（支付宝公钥），可选 ALIPAY_RECHARGE_PLANS
+# 私钥/公钥也可放 edge/alipay/ 文件，只读挂载进容器
 services:
   member-db:
     image: mysql:8.4
@@ -31,17 +31,15 @@ services:
       MYSQL_DATABASE: tu_scale_member
       RESEND_API_KEY: ${RESEND_API_KEY:?set in server .env}
       MAIL_FROM: "TU Scale <noreply@tu-scale.cn>"
-      WECHAT_MCH_ID: "1013573246"
-      WECHAT_APP_ID: ${WECHAT_APP_ID:-}
-      WECHAT_API_V3_KEY: ${WECHAT_API_V3_KEY:-}
-      WECHAT_CERT_SERIAL: ${WECHAT_CERT_SERIAL:-}
-      WECHAT_PRIVATE_KEY_PATH: /run/secrets/wechat/apiclient_key.pem
-      WECHAT_PUBLIC_KEY_PATH: /run/secrets/wechat/pubkey.pem
-      WECHAT_PUBLIC_KEY_ID: ${WECHAT_PUBLIC_KEY_ID:-}
-      WECHAT_NOTIFY_URL: "https://www.tu-scale.cn/api/member/pay/notify"
-      WECHAT_REFUND_NOTIFY_URL: "https://www.tu-scale.cn/api/member/pay/refund-notify"
+      ALIPAY_APP_ID: "2021007137661018"
+      ALIPAY_PRIVATE_KEY: ${ALIPAY_PRIVATE_KEY:-}
+      ALIPAY_PUBLIC_KEY: ${ALIPAY_PUBLIC_KEY:-}
+      ALIPAY_PRIVATE_KEY_PATH: /run/secrets/alipay/app_private_key.pem
+      ALIPAY_PUBLIC_KEY_PATH: /run/secrets/alipay/alipay_public_key.pem
+      ALIPAY_NOTIFY_URL: "https://www.tu-scale.cn/api/member/pay/notify"
+      ALIPAY_RETURN_URL: "https://www.tu-scale.cn/member"
     volumes:
-      - ./wechat:/run/secrets/wechat:ro
+      - ./alipay:/run/secrets/alipay:ro
     depends_on:
       member-db:
         condition: service_healthy

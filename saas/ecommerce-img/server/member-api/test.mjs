@@ -64,7 +64,7 @@ test('缺发信配置明确503', async () => {
 
 import crypto from 'node:crypto'
 import { decideReserve, refundQuote } from './rules.mjs'
-import { verifyCallback, decryptResource, wechatConfig } from './wechatpay.mjs'
+import { alipayConfig, pagePayUrl, signContent, verifyNotify } from './alipay.mjs'
 
 test('用量规则：免费期不限量，到期后单张3张/批量1次10张免费，超额2分/1分', () => {
   const now = Date.now()
@@ -86,58 +86,54 @@ test('退款按未使用积分比例，赠送分先扣', () => {
     { delta: 100, kind: 'recharge', ref_id: 'TS1', expires_at: null, created_at: now - 2000 },
     { delta: -80, kind: 'usage', ref_id: 'u1', expires_at: null, created_at: now - 1000 },
   ]
-  // 先扣50赠送+30充值，充值剩70分，退 990*70/100=693分
   assert.deepEqual(refundQuote({ out_trade_no: 'TS1', amount_fen: 990, points: 100 }, entries, now), { unusedPoints: 70, refundFen: 693 })
 })
 
-test('微信回调验签+AES-GCM解密，篡改拒绝', () => {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
-  const apiV3Key = '0123456789abcdef0123456789abcdef'
-  const cfg = wechatConfig({
-    WECHAT_APP_ID: 'wx-test', WECHAT_API_V3_KEY: apiV3Key, WECHAT_CERT_SERIAL: 'SERIAL',
-    WECHAT_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }),
-    WECHAT_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }),
-  })
-  assert.equal(cfg.configured, true)
-  const plain = JSON.stringify({ out_trade_no: 'TS1', trade_state: 'SUCCESS' })
-  const nonce = '123456789012'
-  const cipher = crypto.createCipheriv('aes-256-gcm', Buffer.from(apiV3Key), Buffer.from(nonce))
-  cipher.setAAD(Buffer.from('transaction'))
-  const encrypted = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()])
-  const resource = { nonce, associated_data: 'transaction', ciphertext: encrypted.toString('base64') }
-  assert.equal(decryptResource(cfg, resource).out_trade_no, 'TS1')
-  const rawBody = JSON.stringify({ resource })
-  const timestamp = String(Math.floor(Date.now() / 1000))
-  const signature = crypto.createSign('RSA-SHA256').update(`${timestamp}\nnonce1\n${rawBody}\n`).sign(privateKey, 'base64')
-  const headers = { 'wechatpay-timestamp': timestamp, 'wechatpay-nonce': 'nonce1', 'wechatpay-signature': signature }
-  assert.equal(verifyCallback(cfg, headers, rawBody).ok, true)
-  assert.equal(verifyCallback(cfg, headers, rawBody + 'x').ok, false)
+const aliKeys = () => {
+  const app = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const ali = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+  return { app, ali }
+}
+const aliEnv = ({ app, ali }) => ({
+  RESEND_API_KEY: 'test', MAIL_FROM: 'TU Scale <noreply@tu-scale.cn>',
+  ALIPAY_PRIVATE_KEY: app.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+  ALIPAY_PUBLIC_KEY: ali.publicKey.export({ type: 'spki', format: 'pem' }),
 })
 
-test('充值全流程：下单二维码、回调到账只一次、查单、按剩余比例退款', async () => {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
-  const apiV3Key = '0123456789abcdef0123456789abcdef'
+test('支付宝下单URL签名可验、通知验签篡改拒绝', () => {
+  const keys = aliKeys()
+  const cfg = alipayConfig(aliEnv(keys))
+  assert.equal(cfg.configured, true)
+  assert.equal(cfg.appId, '2021007137661018')
+  const url = new URL(pagePayUrl(cfg, { outTradeNo: 'TS1', subject: 'TU Scale 积分充值 100 分', amountFen: 990 }))
+  const params = Object.fromEntries(url.searchParams)
+  assert.equal(params.method, 'alipay.trade.page.pay')
+  assert.equal(JSON.parse(params.biz_content).total_amount, '9.90')
+  assert.equal(crypto.createVerify('RSA-SHA256').update(signContent(params)).verify(keys.app.publicKey, params.sign, 'base64'), true)
+  const notify = { app_id: cfg.appId, out_trade_no: 'TS1', trade_no: '2026122522001', trade_status: 'TRADE_SUCCESS', total_amount: '9.90', sign_type: 'RSA2' }
+  notify.sign = crypto.createSign('RSA-SHA256').update(signContent(notify, ['sign', 'sign_type'])).sign(keys.ali.privateKey, 'base64')
+  assert.equal(verifyNotify(cfg, notify).ok, true)
+  assert.equal(verifyNotify(cfg, { ...notify, total_amount: '0.01' }).ok, false)
+})
+
+test('充值全流程：下单跳转、通知到账只一次、退款接口保留', async () => {
+  const keys = aliKeys()
   let mailBody = null
   const fetchFn = async (url, opts) => {
     if (String(url).includes('resend')) { mailBody = JSON.parse(opts.body); return { ok: true } }
-    if (String(url).includes('/v3/pay/transactions/native')) {
-      return { ok: true, status: 200, text: async () => JSON.stringify({ code_url: 'weixin://wxpay/bizpayurl?pr=test' }) }
-    }
-    if (String(url).includes('/v3/refunds/')) {
-      return { ok: true, status: 200, text: async () => JSON.stringify({ status: 'PROCESSING' }) }
+    if (String(url).includes('openapi.alipay.com')) {
+      const params = Object.fromEntries(new URLSearchParams(opts.body))
+      const biz = JSON.parse(params.biz_content)
+      const resp = params.method === 'alipay.trade.refund'
+        ? { code: '10000', msg: 'Success', out_trade_no: biz.out_trade_no, fund_change: 'Y', refund_fee: biz.refund_amount }
+        : { code: '10000', msg: 'Success', out_trade_no: biz.out_trade_no, trade_status: 'WAIT_BUYER_PAY', total_amount: '9.90' }
+      const key = params.method.replaceAll('.', '_') + '_response'
+      const sign = crypto.createSign('RSA-SHA256').update(JSON.stringify(resp)).sign(keys.ali.privateKey, 'base64')
+      return { ok: true, status: 200, text: async () => JSON.stringify({ [key]: resp, sign }) }
     }
     throw new Error('unexpected ' + url)
   }
-  const handler = createHandler({
-    store: createMemoryStore(),
-    env: {
-      RESEND_API_KEY: 'test', MAIL_FROM: 'TU Scale <noreply@tu-scale.cn>',
-      WECHAT_APP_ID: 'wx-test', WECHAT_API_V3_KEY: apiV3Key, WECHAT_CERT_SERIAL: 'SERIAL',
-      WECHAT_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }),
-      WECHAT_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }),
-    },
-    fetchFn,
-  })
+  const handler = createHandler({ store: createMemoryStore(), env: aliEnv(keys), fetchFn })
   const server = http.createServer(handler)
   await new Promise((r) => server.listen(0, r))
   const base = `http://127.0.0.1:${server.address().port}`
@@ -147,34 +143,23 @@ test('充值全流程：下单二维码、回调到账只一次、查单、按�
     let r = await post(base, '/api/auth/login', { email: 'pay@example.com', code })
     const cookie = r.headers.get('set-cookie').split(';')[0]
     r = await post(base, '/api/member/recharge', { planId: 'p990' }, { Cookie: cookie })
-    const { order } = await r.json()
+    const { order, payUrl } = await r.json()
     assert.equal(order.amountFen, 990)
-    assert.match(order.codeUrl, /^weixin:\/\//)
-    // 构造微信支付成功回调
-    const plain = JSON.stringify({
-      mchid: '1013573246', appid: 'wx-test', out_trade_no: order.outTradeNo,
-      transaction_id: '4200000001', trade_state: 'SUCCESS', amount: { total: 990 },
+    assert.match(payUrl, /^https:\/\/openapi\.alipay\.com\/gateway\.do\?/)
+    const notify = { app_id: '2021007137661018', out_trade_no: order.outTradeNo, trade_no: '2026122522001', trade_status: 'TRADE_SUCCESS', total_amount: '9.90', sign_type: 'RSA2' }
+    notify.sign = crypto.createSign('RSA-SHA256').update(signContent(notify, ['sign', 'sign_type'])).sign(keys.ali.privateKey, 'base64')
+    const sendNotify = (n) => fetch(base + '/api/member/pay/notify', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(n).toString(),
     })
-    const nonce = '123456789012'
-    const cipher = crypto.createCipheriv('aes-256-gcm', Buffer.from(apiV3Key), Buffer.from(nonce))
-    cipher.setAAD(Buffer.from('transaction'))
-    const encrypted = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()])
-    const rawBody = JSON.stringify({ resource: { nonce, associated_data: 'transaction', ciphertext: encrypted.toString('base64') } })
-    const timestamp = String(Math.floor(Date.now() / 1000))
-    const signature = crypto.createSign('RSA-SHA256').update(`${timestamp}\ncbnonce\n${rawBody}\n`).sign(privateKey, 'base64')
-    const notify = () => fetch(base + '/api/member/pay/notify', {
-      method: 'POST', headers: {
-        'Content-Type': 'application/json', 'Wechatpay-Timestamp': timestamp,
-        'Wechatpay-Nonce': 'cbnonce', 'Wechatpay-Signature': signature,
-      }, body: rawBody,
-    })
-    r = await notify(); assert.equal(r.status, 200)
-    r = await notify(); assert.equal(r.status, 200) // 重复回调不重复到账
+    r = await sendNotify({ ...notify, total_amount: '0.01' }); assert.equal(r.status, 400)
+    r = await sendNotify(notify); assert.equal(await r.text(), 'success')
+    r = await sendNotify(notify); assert.equal(await r.text(), 'success')
     r = await fetch(base + '/api/auth/me', { headers: { Cookie: cookie } })
     assert.equal((await r.json()).balance, 150)
     r = await post(base, '/api/member/orders/' + order.outTradeNo + '/refund', {}, { Cookie: cookie })
     const refundData = await r.json()
-    assert.equal(refundData.refund.refundFen, 990) // 未使用，全额退
+    assert.equal(refundData.refund.refundFen, 990)
     assert.equal(refundData.balance, 50)
   } finally { server.close() }
 })
