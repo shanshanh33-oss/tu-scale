@@ -9,7 +9,7 @@ export default function AnnouncementBar({ navigate }) {
       </p>
       <p className="mt-1 text-xs leading-5 text-amber-800">
         到期后每天单张放大 {MEMBER_RULES.freeSinglePerDay} 张、批量 {MEMBER_RULES.freeBatchPerDay} 次（≤{MEMBER_RULES.freeBatchMaxImages} 张）免费，失败不扣次数；超额单张 {MEMBER_RULES.singleCostPoints} 分/张、批量 {MEMBER_RULES.batchPointsPerImage} 分/张（按上传数量算，单次上限 {MEMBER_RULES.batchMaxImages} 张）。充值 {MEMBER_RULES.rechargeYuan} 元 = {MEMBER_RULES.rechargePoints} 积分。账号开通前现有功能照常使用。
-        {' '}<ToolLink href="/member" navigate={navigate} className="font-semibold text-indigo-700 underline">查看会员规则</ToolLink>
+        {' '}<ToolLink href="/member#member-rules" navigate={navigate} className="font-semibold text-indigo-700 underline">查看会员规则</ToolLink>
       </p>
     </section>
   )

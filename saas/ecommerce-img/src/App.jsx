@@ -222,9 +222,17 @@ const PAGE_META = {
   }, [interfaceMode])
 
   const navigate = useCallback((path) => {
+    const [pathname, hash] = path.split('#')
     window.history.pushState({}, '', path)
-    setRoute(path)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setRoute(pathname || '/')
+    if (hash) {
+      // 目标页可能刚渲染，下一帧再滚到锚点（如 /member#member-rules）
+      requestAnimationFrame(() => {
+        document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
   }, [])
 
   useEffect(() => {

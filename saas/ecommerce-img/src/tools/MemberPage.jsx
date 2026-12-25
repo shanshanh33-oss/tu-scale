@@ -14,6 +14,9 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
 
   useEffect(() => {
     fetch('/api/auth/me').then((r) => r.json()).then((r) => { if (r.ok) setAccount(r) }).catch(() => {})
+    if (window.location.hash === '#member-rules') {
+      document.getElementById('member-rules')?.scrollIntoView({ block: 'start' })
+    }
   }, [])
 
   const callAuth = async (path, payload, label) => {
@@ -82,8 +85,8 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
             <p className="text-xs leading-6 text-gray-500">登录即同意<a className="text-indigo-700 underline" href="/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>。图片仍在浏览器本地处理，不上传服务器。</p>
           </section>
 
-          <section className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
-            <h2 className="text-base font-bold text-gray-900">会员中心</h2>
+          <section id="member-rules" className="bg-white border border-gray-200 rounded-xl p-5 space-y-4 scroll-mt-24">
+            <h2 className="text-base font-bold text-gray-900">会员中心 · 会员规则</h2>
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
                 <p className="text-xs text-gray-500 flex items-center gap-1"><Coins className="w-3.5 h-3.5" />积分余额</p>
