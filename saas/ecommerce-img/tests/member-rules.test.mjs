@@ -5,10 +5,15 @@ import { onRequestPost as sendCode } from '../functions/api/auth/send-code.js'
 import { onRequestPost as login } from '../functions/api/auth/login.js'
 
 test('member rules match the approved batch pricing', () => {
-  assert.equal(MEMBER_RULES.freeBatchPerDay, 1)
-  assert.equal(MEMBER_RULES.freeBatchMaxImages, 5)
   assert.equal(MEMBER_RULES.signupBonusPoints, 50)
-  assert.equal(MEMBER_RULES.batchCostPoints, 10)
+  assert.equal(MEMBER_RULES.signupBonusDays, 30)
+  assert.equal(MEMBER_RULES.freeTrialDays, 10)
+  assert.equal(MEMBER_RULES.freeSinglePerDay, 3)
+  assert.equal(MEMBER_RULES.freeBatchPerDay, 1)
+  assert.equal(MEMBER_RULES.freeBatchMaxImages, 10)
+  assert.equal(MEMBER_RULES.singleCostPoints, 2)
+  assert.equal(MEMBER_RULES.batchPointsPerImage, 1)
+  assert.equal(MEMBER_RULES.batchMaxImages, 50)
   assert.equal(MEMBER_RULES.rechargePoints, 100)
 })
 
@@ -38,12 +43,12 @@ test('ledger: signup bonus expires after 30 days', () => {
   assert.equal(availablePoints([entry], now + 31 * 24 * 3600 * 1000), 0)
 })
 
-test('ledger: first small batch free, next batch charges 10, insufficient rejected', () => {
+test('ledger: first batch up to 10 free, overage charges 1 point per image, cap 50', () => {
   const now = Date.now()
   const entries = [signupBonusEntry('u1', now)]
-  assert.deepEqual(decideBatch({ entries, usagesToday: [], imageCount: 5, now }).chargePoints, 0)
+  assert.deepEqual(decideBatch({ entries, usagesToday: [], imageCount: 10, now }).chargePoints, 0)
   const used = [{ status: 'confirmed', chargedPoints: 0 }]
-  assert.equal(decideBatch({ entries, usagesToday: used, imageCount: 20, now }).chargePoints, 10)
+  assert.equal(decideBatch({ entries, usagesToday: used, imageCount: 20, now }).chargePoints, 20)
   assert.equal(decideBatch({ entries: [], usagesToday: used, imageCount: 20, now }).reason, 'insufficient_points')
-  assert.equal(decideBatch({ entries, usagesToday: used, imageCount: 21, now }).reason, 'too_many_images')
+  assert.equal(decideBatch({ entries, usagesToday: used, imageCount: 51, now }).reason, 'too_many_images')
 })

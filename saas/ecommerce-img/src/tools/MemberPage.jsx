@@ -1,17 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Coins, Crown, Layers, Loader2, Mail, ShieldCheck } from 'lucide-react'
+import { Coins, Crown, Layers, Loader2, Mail } from 'lucide-react'
 import ToolNavigation from './ToolNavigation.jsx'
 import HistoryButton from './HistoryButton'
 import AnnouncementBar from './AnnouncementBar.jsx'
 import { MEMBER_RULES, isValidEmail } from './memberRules'
-
-const ROADMAP = [
-  ['账号与积分账本', '邮箱验证码登录，腾讯云服务器存账号、积分流水、批量次数。'],
-  ['批量限次', '免费额度用完后扣积分继续批量，次数以服务器记录为准。'],
-  ['微信支付充值', '商户号审核通过后接入，9.9 元 = 100 积分，回调验签后到账。'],
-  ['会员等级', '按累计充值分级，批量扣分折扣与每日免费批数递增。'],
-  ['后续功能', '批量预设保存、处理历史云同步（可选）、商家批量包。'],
-]
 
 export default function MemberPage({ navigate, historyEnabled = false, onOpenHistory }) {
   const [email, setEmail] = useState('')
@@ -99,14 +91,16 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
                 <p className="text-xs text-gray-500">{account ? account.email : '登录后显示'}</p>
               </div>
               <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-                <p className="text-xs text-gray-500 flex items-center gap-1"><Layers className="w-3.5 h-3.5" />今日免费批量</p>
-                <p className="mt-1 text-2xl font-bold text-gray-900">{MEMBER_RULES.freeBatchPerDay} 批</p>
-                <p className="text-xs text-gray-500">每批≤{MEMBER_RULES.freeBatchMaxImages} 张</p>
+                <p className="text-xs text-gray-500 flex items-center gap-1"><Layers className="w-3.5 h-3.5" />到期后每日免费</p>
+                <p className="mt-1 text-2xl font-bold text-gray-900">单张 {MEMBER_RULES.freeSinglePerDay} 张</p>
+                <p className="text-xs text-gray-500">批量 {MEMBER_RULES.freeBatchPerDay} 次≤{MEMBER_RULES.freeBatchMaxImages} 张</p>
               </div>
             </div>
             <ul className="text-sm leading-7 text-gray-600 list-disc list-inside">
-              <li>单张放大、压缩、商品图、PDF：免费不限。</li>
-              <li>批量超额：每批扣 {MEMBER_RULES.batchCostPoints} 积分（每批≤{MEMBER_RULES.batchMaxImages} 张）。</li>
+              <li>注册送 {MEMBER_RULES.signupBonusPoints} 积分，{MEMBER_RULES.signupBonusDays} 天有效。</li>
+              <li>注册后免费期 {MEMBER_RULES.freeTrialDays} 天不限量（待最终确认）。</li>
+              <li>免费期到期后每天：单张放大 {MEMBER_RULES.freeSinglePerDay} 张、批量 {MEMBER_RULES.freeBatchPerDay} 次（≤{MEMBER_RULES.freeBatchMaxImages} 张）免费，失败不扣次数。</li>
+              <li>超额扣积分：单张 {MEMBER_RULES.singleCostPoints} 分/张；批量 {MEMBER_RULES.batchPointsPerImage} 分/张，按上传数量算，单次上限 {MEMBER_RULES.batchMaxImages} 张。</li>
               <li>充值：{MEMBER_RULES.rechargeYuan} 元 = {MEMBER_RULES.rechargePoints} 积分，微信支付开通后开放。</li>
             </ul>
             <button type="button" disabled
@@ -115,18 +109,6 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
             </button>
           </section>
         </div>
-
-        <section className="bg-white border border-gray-200 rounded-xl p-5 space-y-3">
-          <h2 className="text-base font-bold text-gray-900 flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-indigo-500" />后续开发路线</h2>
-          <ol className="space-y-2">
-            {ROADMAP.map(([title, text], index) => (
-              <li key={title} className="flex gap-3 text-sm leading-6">
-                <span className="shrink-0 w-6 h-6 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-xs font-bold flex items-center justify-center">{index + 1}</span>
-                <p className="text-gray-600"><strong className="text-gray-900">{title}：</strong>{text}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
       </main>
     </div>
   )

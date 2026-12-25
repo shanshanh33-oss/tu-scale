@@ -18,9 +18,10 @@ export function decideBatch({ entries, usagesToday, imageCount, now = Date.now()
     return { ok: true, chargePoints: 0, free: true }
   }
   if (imageCount > MEMBER_RULES.batchMaxImages) return { ok: false, reason: 'too_many_images' }
+  const chargePoints = imageCount * MEMBER_RULES.batchPointsPerImage
   const balance = availablePoints(entries, now)
-  if (balance < MEMBER_RULES.batchCostPoints) return { ok: false, reason: 'insufficient_points', balance }
-  return { ok: true, chargePoints: MEMBER_RULES.batchCostPoints, free: false, balance }
+  if (balance < chargePoints) return { ok: false, reason: 'insufficient_points', balance }
+  return { ok: true, chargePoints, free: false, balance }
 }
 
 export const signupBonusEntry = (userId, now = Date.now()) => ({

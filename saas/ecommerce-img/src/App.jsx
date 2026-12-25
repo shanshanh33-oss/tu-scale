@@ -188,7 +188,7 @@ const PAGE_META = {
   },
   '/member': {
     title: '会员中心 - TU Scale 批量积分与收费规则',
-    description: 'TU Scale 会员规则：单张处理免费不限，批量每天免费 1 批，注册送 50 积分，超额扣积分，充值 9.9 元 = 100 积分。',
+    description: 'TU Scale 会员规则：注册送 50 积分，免费期后每天单张 3 张、批量 1 次免费，超额单张 2 分/张、批量 1 分/张。',
   },
 }
 
@@ -3763,7 +3763,7 @@ const zipDownloadLockRef = useRef(false)
               <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                 <Sparkles className="w-4 h-4 text-indigo-500" /> 会员中心
               </div>
-              <p className="text-xs leading-6 text-gray-500 mt-1">单张免费不限，批量每天免费 1 批，注册送 50 积分，超额扣积分。</p>
+              <p className="text-xs leading-6 text-gray-500 mt-1">注册送 50 积分，免费期后每天单张 3 张、批量 1 次免费，超额扣积分。</p>
             </ToolLink>
           </div>
         </section>
