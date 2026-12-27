@@ -6,6 +6,7 @@ import { BROWSER_AI_INPUT_LIMITS, BROWSER_AI_OUTPUT_LIMITS, canUseDesktopAiServi
 import FormatConverter from './tools/FormatConverter'
 import ContactPage from './tools/ContactPage'
 import MemberPage from './tools/MemberPage'
+import LoginPage from './tools/LoginPage'
 import AnnouncementBar from './tools/AnnouncementBar.jsx'
 import RewardButton from './tools/RewardButton'
 import BackgroundTool from './tools/BackgroundTool'
@@ -18,6 +19,7 @@ import { reserveMemberUsage, settleMemberUsage } from './tools/memberUsage'
 import { getOutputFileName, trackEvent } from './tools/shared'
 import { decodeInputImage, getInputDecodeErrorMessage, isHeicFile } from './tools/heic'
 import { createImageZipBlob } from './tools/imageZip'
+import { makeWatermarkedPreviewUrl } from './tools/watermarkPreview'
 import { createFileFromHistoryEntry, createHistoryThumbnail, getHistoryEntry, getHistoryPreferences, purgeExpiredHistoryEntries, saveHistoryEntry, setHistoryPreferences } from './tools/localHistory'
 import { pdfTaskStore } from './tools/pdfTaskStore'
 
@@ -187,6 +189,10 @@ const PAGE_META = {
     title: '反馈与联系 - TU Scale 本地图片工具箱',
     description: '向 TU Scale 提交功能建议、问题反馈、格式支持请求、批量图片处理需求或合作意向。',
   },
+  '/login': {
+    title: '登录 / 注册 - TU Scale 会员',
+    description: 'TU Scale 邮箱验证码登录注册：新邮箱注册送 50 积分，注册后 10 天不限量。',
+  },
   '/member': {
     title: '会员中心 - TU Scale 批量积分与收费规则',
     description: 'TU Scale 会员规则：注册送 50 积分，免费期后每天单张 3 张、批量 1 次免费，超额单张 2 分/张、批量 1 分/张。',
@@ -304,6 +310,8 @@ const PAGE_META = {
     const [processStage, setProcessStage] = useState('')
   const [result, setResult] = useState(null)
   const [resultBlob, setResultBlob] = useState(null)
+  const [resultPreview, setResultPreview] = useState(null)
+  const [batchPreviews, setBatchPreviews] = useState({})
   const [resultIsPreview, setResultIsPreview] = useState(false)
     const [resultDims, setResultDims] = useState(null)
   const [resultSize, setResultSize] = useState(null)
@@ -376,6 +384,35 @@ const PAGE_META = {
   const [fileNameTemplate, setFileNameTemplate] = useState('{name}_{w}x{h}')
   const [preserveOriginalFileName, setPreserveOriginalFileName] = useState(false)
   const [dragOverIdx, setDragOverIdx] = useState(null)
+
+  // 预览水印：原尺寸合成淡淡斜纹，下载仍用无水印原图
+  useEffect(() => {
+    if (!result) { setResultPreview(null); return }
+    let cancelled = false
+    let url = null
+    makeWatermarkedPreviewUrl(result)
+      .then((u) => { if (cancelled) { URL.revokeObjectURL(u) } else { url = u; setResultPreview(u) } })
+      .catch(() => { if (!cancelled) setResultPreview(result) })
+    return () => { cancelled = true; if (url) URL.revokeObjectURL(url) }
+  }, [result])
+  useEffect(() => {
+    const missing = batchItems.filter((it) => it.status === 'done' && it.result && !batchPreviews[it.id])
+    if (!missing.length) return
+    let cancelled = false
+    ;(async () => {
+      for (const item of missing) {
+        try {
+          const url = await makeWatermarkedPreviewUrl(item.result)
+          if (cancelled) { URL.revokeObjectURL(url); return }
+          setBatchPreviews((prev) => ({ ...prev, [item.id]: url }))
+        } catch {
+          if (!cancelled) setBatchPreviews((prev) => ({ ...prev, [item.id]: item.result }))
+        }
+      }
+    })()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batchItems])
 
   const fileRef = useRef(null)
   const localizedMoireMaskCanvasRef = useRef(null)
@@ -2361,6 +2398,7 @@ const zipDownloadLockRef = useRef(false)
   const handleBatchProcess = async () => {
     const pending = batchItems.filter(it => it.status === 'pending' && it.preview && it.origDims)
     if (pending.length === 0) return
+    if (pending.length < 5) { setBatchToast('批量至少选择5张图片，单张请用单张放大'); return }
 
     const highRiskItem = aiUpscale && pending.find(item => {
       const cropOptions = getCropOptions(true, item.origDims)
@@ -2673,6 +2711,11 @@ const zipDownloadLockRef = useRef(false)
     {historyOverlay}
     {pdfTaskIndicator}
   </>
+  if (route === '/login') return <>
+    <LoginPage navigate={navigate} historyEnabled={historyPreferences.enabled} onOpenHistory={() => setShowHistory(true)} />
+    {historyOverlay}
+    {pdfTaskIndicator}
+  </>
   if (route === '/member') return <>
     <MemberPage navigate={navigate} historyEnabled={historyPreferences.enabled} onOpenHistory={() => setShowHistory(true)} />
     {historyOverlay}
@@ -2768,7 +2811,7 @@ const zipDownloadLockRef = useRef(false)
                 </div>
                 <p className="text-sm font-medium text-gray-600">点击按钮选择图片，或拖拽图片到这里</p>
                 <p className="text-xs mt-1 text-gray-400">支持多选 JPG &middot; PNG &middot; WebP &middot; HEIC/HEIF &middot; 全部使用统一设置放大</p>
-                <p className="text-[10px] text-gray-300 mt-0.5">最多 {MAX_BATCH} 张 &middot; 支持选择文件夹</p>
+                <p className="text-[10px] text-gray-300 mt-0.5">至少 5 张 &middot; 最多 {MAX_BATCH} 张 &middot; 支持选择文件夹</p>
                 <div className="mt-3 flex items-center justify-center gap-2">
                   <button onClick={(e) => { e.stopPropagation(); fileRef.current?.click(); }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 rounded-lg text-xs font-medium transition-colors">
@@ -3611,7 +3654,7 @@ const zipDownloadLockRef = useRef(false)
                   onScroll={() => { if (syncingRef.current || !syncedScroll) return; syncingRef.current = true; const s = rightScrollRef.current, t = leftScrollRef.current; if (s && t) { const pctX = s.scrollWidth > s.clientWidth ? s.scrollLeft / (s.scrollWidth - s.clientWidth) : 0; const pctY = s.scrollHeight > s.clientHeight ? s.scrollTop / (s.scrollHeight - s.clientHeight) : 0; if (t.scrollWidth > t.clientWidth) t.scrollLeft = pctX * (t.scrollWidth - t.clientWidth); if (t.scrollHeight > t.clientHeight) t.scrollTop = pctY * (t.scrollHeight - t.clientHeight); } requestAnimationFrame(() => { syncingRef.current = false; }); }}
                   className="overflow-auto max-h-72 bg-gray-50 rounded-lg border border-gray-100 cursor-pointer hover:border-indigo-200 transition-colors"
                   onClick={() => { setModalMode('compare'); setShowModal(true); }}>
-                  <img src={result} alt="\u653e\u5927\u540e" style={{ transform: `scale(${compareZoom})`, transformOrigin: 'top left', minWidth: '100%' }} className="block" />
+                  <img src={resultPreview || result} alt="\u653e\u5927\u540e" style={{ transform: `scale(${compareZoom})`, transformOrigin: 'top left', minWidth: '100%' }} className="block" />
                 </div>
               </div>
             </div>
@@ -3629,7 +3672,7 @@ const zipDownloadLockRef = useRef(false)
               </div>
             </div>
             <div className="rounded-xl overflow-hidden bg-gray-50 border border-gray-100">
-              <img src={result} alt="\u653e\u5927\u7ed3\u679c" className="w-full h-auto max-h-96 object-contain mx-auto cursor-pointer"
+              <img src={resultPreview || result} alt="\u653e\u5927\u7ed3\u679c" className="w-full h-auto max-h-96 object-contain mx-auto cursor-pointer"
                 onClick={() => { setModalMode('single'); setShowModal(true); setImgZoom(1); setImgPan({x:0,y:0}); }} />
             </div>
             {resultIsPreview && (
@@ -3701,7 +3744,7 @@ const zipDownloadLockRef = useRef(false)
               {batchItems.filter(it => it.status === 'done').map((item) => (
                 <div key={item.id} className="bg-gray-50 rounded-xl border border-green-200 overflow-hidden group">
                   <div className="aspect-square bg-gray-100 relative">
-                    <img src={item.result} alt={item.file.name} className="w-full h-full object-cover" />
+                    <img src={batchPreviews[item.id] || item.preview} alt={item.file.name} className="w-full h-full object-cover" />
                     <button onClick={() => downloadSingleResult(item)}
                       aria-label={`下载 ${item.file.name}`}
                       className="absolute bottom-2 right-2 w-8 h-8 bg-white/90 hover:bg-white shadow-sm border border-gray-200 rounded-lg flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity text-indigo-600 hover:text-indigo-700">
@@ -3896,7 +3939,7 @@ const zipDownloadLockRef = useRef(false)
             onWheel={(e) => { e.preventDefault(); const v = singleViewer.current; const oldZ = v.z; const newZ = Math.max(0.5, Math.min(20, v.z + (e.deltaY > 0 ? -0.2 : 0.2))); const ratio = newZ / oldZ; v.z = newZ; const rect = e.currentTarget.getBoundingClientRect(); const mx = e.clientX - rect.left, my = e.clientY - rect.top; v.x = mx - (mx - v.x) * ratio; v.y = my - (my - v.y) * ratio; if (singleImgRef.current) singleImgRef.current.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.z})`; }}
             onMouseDown={(e) => { const v = singleViewer.current; if (v.z <= 1) return; v.drag = true; v.mx = e.clientX; v.my = e.clientY; v.sx = v.x; v.sy = v.y; }}
             onMouseMove={(e) => { const v = singleViewer.current; if (!v.drag) return; v.x = v.sx + (e.clientX - v.mx); v.y = v.sy + (e.clientY - v.my); if (singleImgRef.current) singleImgRef.current.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.z})`; }}>
-            <img ref={singleImgRef} src={result} alt="\u653e\u5927\u7ed3\u679c" draggable={false}
+            <img ref={singleImgRef} src={resultPreview || result} alt="\u653e\u5927\u7ed3\u679c" draggable={false}
               style={{ transform: 'scale(1)', transformOrigin: '0 0', maxWidth: '90vw', maxHeight: '85vh' }} />
           </div>
           <div className="text-center py-2 text-white/80 text-[11px] shrink-0 bg-black/40">{'\u6eda\u8f6e\u7f29\u653e \u00b7 \u62d6\u62fd\u5e73\u79fb \u00b7 \u70b9\u51fb\u7a7a\u767d\u5173\u95ed'}</div>
@@ -3947,7 +3990,7 @@ const zipDownloadLockRef = useRef(false)
               <div ref={fsRightScrollRef}
                 onScroll={() => { if (fsSyncingRef.current || !syncedScroll) return; fsSyncingRef.current = true; const s = fsRightScrollRef.current, t = fsLeftScrollRef.current; if (s && t) { const pctX = s.scrollWidth > s.clientWidth ? s.scrollLeft / (s.scrollWidth - s.clientWidth) : 0; const pctY = s.scrollHeight > s.clientHeight ? s.scrollTop / (s.scrollHeight - s.clientHeight) : 0; if (t.scrollWidth > t.clientWidth) t.scrollLeft = pctX * (t.scrollWidth - t.clientWidth); if (t.scrollHeight > t.clientHeight) t.scrollTop = pctY * (t.scrollHeight - t.clientHeight); } requestAnimationFrame(() => { fsSyncingRef.current = false; }); }}
                 className="flex-1 overflow-auto bg-black/20">
-                <img src={result} alt="\u653e\u5927\u540e" style={{ transform: `scale(${compareZoom})`, transformOrigin: 'top left' }} className="block" />
+                <img src={resultPreview || result} alt="\u653e\u5927\u540e" style={{ transform: `scale(${compareZoom})`, transformOrigin: 'top left' }} className="block" />
               </div>
             </div>
           </div>

@@ -96,7 +96,7 @@ export function createMemoryStore() {
       const order = orders.get(no)
       if (!order || order.user_id !== userId) return { ok: false, reason: 'not_found' }
       if (!['paid', 'partial_refunded'].includes(order.status)) return { ok: false, reason: 'not_paid' }
-      const existing = [...refunds.values()].find((r) => r.out_trade_no === no && ['pending', 'processing', 'success'].includes(r.status))
+      const existing = [...refunds.values()].find((r) => r.out_trade_no === no && ['pending', 'processing'].includes(r.status))
       if (existing) return { ok: true, refund: existing, order, existing: true }
       const quote = refundQuote(order, entriesOf(userId), now)
       if (quote.refundFen <= 0 || quote.unusedPoints <= 0) return { ok: false, reason: 'nothing_to_refund', ...quote }
@@ -130,6 +130,31 @@ export function createMemoryStore() {
       return { ok: true, refund }
     },
     async getRefund(no) { return refunds.get(no) || null },
+
+    // ---- 管理后台 ----
+    async adminOverview(now) {
+      const day = dayInShanghai(now)
+      const liveUsers = [...users.values()].filter((u) => !String(u.email).startsWith('deleted-'))
+      const paidOrders = [...orders.values()].filter((o) => ['paid', 'partial_refunded', 'refunded'].includes(o.status))
+      return {
+        memberCount: liveUsers.length,
+        todayNew: liveUsers.filter((u) => dayInShanghai(Number(u.created_at)) === day).length,
+        rechargeTotalFen: paidOrders.reduce((sum, o) => sum + Number(o.amount_fen), 0),
+        rechargeRefundedFen: paidOrders.reduce((sum, o) => sum + Number(o.refunded_fen || 0), 0),
+        rechargeCount: paidOrders.length,
+        orders: [...orders.values()].sort((a, b) => b.created_at - a.created_at).slice(0, 50)
+          .map((o) => ({ ...o, email: users.get(o.user_id)?.email || null })),
+        members: liveUsers.sort((a, b) => b.created_at - a.created_at).slice(0, 100)
+          .map((u) => ({ id: u.id, email: u.email, created_at: u.created_at, last_login_at: u.last_login_at || null, balance: availablePoints(entriesOf(u.id), now) })),
+      }
+    },
+    async grantPoints({ userId, email, points, now }) {
+      const user = userId ? users.get(userId) : [...users.values()].find((u) => u.email === email)
+      if (!user || String(user.email).startsWith('deleted-')) return { ok: false, reason: 'user_not_found' }
+      const ref = `admin-${now}-${crypto.randomBytes(4).toString('hex')}`
+      addLedger({ id: crypto.randomUUID(), user_id: user.id, delta: points, kind: 'admin_grant', ref_id: ref, expires_at: null, created_at: now })
+      return { ok: true, user, ref, balance: availablePoints(entriesOf(user.id), now) }
+    },
   }
 }
 
@@ -251,7 +276,7 @@ export async function createMysqlStore(env) {
       const order = await one('SELECT * FROM recharge_orders WHERE out_trade_no=? AND user_id=? FOR UPDATE', [no, userId], conn)
       if (!order) return { ok: false, reason: 'not_found' }
       if (!['paid', 'partial_refunded'].includes(order.status)) return { ok: false, reason: 'not_paid' }
-      const existing = await one("SELECT * FROM refunds WHERE out_trade_no=? AND status IN ('pending','processing','success') ORDER BY created_at DESC", [no], conn)
+      const existing = await one("SELECT * FROM refunds WHERE out_trade_no=? AND status IN ('pending','processing') ORDER BY created_at DESC", [no], conn)
       if (existing) return { ok: true, refund: existing, order, existing: true }
       const quote = refundQuote(order, await entriesOf(userId, conn), now)
       if (quote.refundFen <= 0 || quote.unusedPoints <= 0) return { ok: false, reason: 'nothing_to_refund', ...quote }
@@ -289,5 +314,36 @@ export async function createMysqlStore(env) {
       return { ok: true, refund: { ...refund, status: finalStatus } }
     }),
     getRefund: (no) => one('SELECT * FROM refunds WHERE out_refund_no=?', [no]),
+
+    // ---- 管理后台 ----
+    async adminOverview(now) {
+      const dayStart = Date.parse(`${dayInShanghai(now)}T00:00:00+08:00`)
+      const counts = await one(
+        "SELECT COUNT(*) AS member_count, SUM(created_at>=?) AS today_new FROM users WHERE email NOT LIKE 'deleted-%'", [dayStart])
+      const totals = await one(
+        "SELECT COUNT(*) AS recharge_count, COALESCE(SUM(amount_fen),0) AS recharge_total_fen, COALESCE(SUM(refunded_fen),0) AS recharge_refunded_fen FROM recharge_orders WHERE status IN ('paid','partial_refunded','refunded')", [])
+      const orderRows = await all(
+        'SELECT o.*, u.email FROM recharge_orders o LEFT JOIN users u ON u.id=o.user_id ORDER BY o.created_at DESC LIMIT 50', [])
+      const memberRows = await all(
+        "SELECT id,email,created_at,last_login_at FROM users WHERE email NOT LIKE 'deleted-%' ORDER BY created_at DESC LIMIT 100", [])
+      const ledgerRows = memberRows.length
+        ? await all(`SELECT * FROM points_ledger WHERE user_id IN (${memberRows.map(() => '?').join(',')}) ORDER BY created_at`, memberRows.map((m) => m.id))
+        : []
+      return {
+        memberCount: Number(counts.member_count), todayNew: Number(counts.today_new || 0),
+        rechargeTotalFen: Number(totals.recharge_total_fen), rechargeRefundedFen: Number(totals.recharge_refunded_fen),
+        rechargeCount: Number(totals.recharge_count), orders: orderRows,
+        members: memberRows.map((m) => ({ ...m, balance: availablePoints(ledgerRows.filter((e) => e.user_id === m.id), now) })),
+      }
+    },
+    grantPoints: ({ userId, email, points, now }) => tx(async (conn) => {
+      const user = userId
+        ? await one('SELECT * FROM users WHERE id=? FOR UPDATE', [userId], conn)
+        : await one('SELECT * FROM users WHERE email=? FOR UPDATE', [email], conn)
+      if (!user || String(user.email).startsWith('deleted-')) return { ok: false, reason: 'user_not_found' }
+      const ref = `admin-${now}-${crypto.randomBytes(4).toString('hex')}`
+      await addLedger(conn, { id: crypto.randomUUID(), user_id: user.id, delta: points, kind: 'admin_grant', ref_id: ref, expires_at: null, created_at: now })
+      return { ok: true, user, ref, balance: availablePoints(await entriesOf(user.id, conn), now) }
+    }),
   }
 }

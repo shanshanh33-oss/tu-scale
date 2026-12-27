@@ -33,6 +33,54 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
     refundedPoints: Number(o.refunded_points || 0), createdAt: Number(o.created_at), paidAt: o.paid_at ? Number(o.paid_at) : null,
   })
 
+  // 管理后台鉴权：Bearer ADMIN_TOKEN，常量时间比较（先哈希等长）；未配置不放行。
+  const isAdmin = (req) => {
+    if (!env.ADMIN_TOKEN) return false
+    const given = (req.headers.authorization || '').match(/^Bearer\s+(.+)$/)?.[1] || ''
+    return crypto.timingSafeEqual(Buffer.from(sha256(given)), Buffer.from(sha256(env.ADMIN_TOKEN)))
+  }
+  const adminGuard = (req, res) => {
+    if (!env.ADMIN_TOKEN) { notConfigured(res, '管理后台未配置'); return false }
+    if (!isAdmin(req)) { send(res, 401, { ok: false, error: 'ADMIN_UNAUTHORIZED' }); return false }
+    return true
+  }
+  const publicMember = (m) => ({
+    userId: m.id, email: m.email, memberNo: null,
+    createdAt: Number(m.created_at), lastLoginAt: m.last_login_at ? Number(m.last_login_at) : null,
+    balance: Number(m.balance),
+  })
+
+  // 退款统一入口：用户自助与管理员退款共用（按订单所属用户扣回未用积分）。
+  const doRefund = async (res, userId, outTradeNo) => {
+    if (!ali.configured) return notConfigured(res, '支付宝支付未配置')
+    const begun = await store.beginRefund(userId, outTradeNo, Date.now())
+    if (!begun.ok) {
+      const message = begun.reason === 'nothing_to_refund' ? '该订单积分已使用完，没有可退金额。' : '该订单不能退款。'
+      return send(res, 400, { ok: false, error: begun.reason.toUpperCase(), message })
+    }
+    if (begun.existing) {
+      return send(res, 200, { ok: true, refund: { outRefundNo: begun.refund.out_refund_no, refundFen: Number(begun.refund.refund_fen), refundPoints: Number(begun.refund.refund_points), status: begun.refund.status }, order: publicOrder(begun.order) })
+    }
+    const result = await aliClient.refund({
+      outTradeNo: begun.order.out_trade_no, outRefundNo: begun.refund.out_refund_no,
+      refundFen: Number(begun.refund.refund_fen),
+    })
+    if (!result.ok) {
+      await store.finalizeRefund(begun.refund.out_refund_no, 'failed', Date.now())
+      console.error('alipay refund failed', result.status, result.result?.sub_code)
+      return send(res, 502, { ok: false, error: 'REFUND_FAILED', message: '支付宝退款申请失败，积分已退回账户，请稍后再试。' })
+    }
+    const status = result.result.fund_change === 'Y' ? 'success' : 'processing'
+    const finalized = await store.finalizeRefund(begun.refund.out_refund_no, status, Date.now())
+    const order = await store.getOrder(begun.order.out_trade_no)
+    return send(res, 200, {
+      ok: true,
+      refund: { outRefundNo: begun.refund.out_refund_no, refundFen: Number(begun.refund.refund_fen), refundPoints: Number(begun.refund.refund_points), status: finalized.refund.status },
+      order: publicOrder(order), balance: await store.balance(userId, Date.now()),
+      message: `已按未使用积分退款 ${(Number(begun.refund.refund_fen) / 100).toFixed(2)} 元，原路退回支付宝。`,
+    })
+  }
+
   // 支付成功统一入口：回调与主动查单都走这里，账本唯一键保证只到账一次。
   const settlePaidOrder = async (outTradeNo, transactionId, amountFen) => {
     const order = await store.getOrder(outTradeNo)
@@ -157,6 +205,42 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
         return send(res, 200, { ok: true, message: '账号已注销。' }, { 'Set-Cookie': cookie('', 0) })
       }
 
+      // ---- 管理后台（Bearer ADMIN_TOKEN，供数据空间后台页调用）----
+      if (route === 'GET /api/member/admin/overview') {
+        if (!adminGuard(req, res)) return
+        const o = await store.adminOverview(Date.now())
+        return send(res, 200, {
+          ok: true, memberCount: o.memberCount, todayNew: o.todayNew,
+          rechargeTotalFen: o.rechargeTotalFen, rechargeRefundedFen: o.rechargeRefundedFen,
+          rechargeNetFen: o.rechargeTotalFen - o.rechargeRefundedFen, rechargeCount: o.rechargeCount,
+          orders: o.orders.map((order) => ({ ...publicOrder(order), email: order.email || null, userId: order.user_id })),
+          members: o.members.map(publicMember),
+        })
+      }
+      if (route === 'POST /api/member/admin/points') {
+        if (!adminGuard(req, res)) return
+        const points = Number(body.points)
+        if (!Number.isInteger(points) || points <= 0 || points > 100000) {
+          return send(res, 400, { ok: false, error: 'INVALID_POINTS', message: '赠送积分须为正整数。' })
+        }
+        const email = String(body.email || '').trim().toLowerCase()
+        const userId = String(body.userId || '').trim()
+        if (!userId && !isValidEmail(email)) return send(res, 400, { ok: false, error: 'INVALID_USER', message: '请填写会员邮箱或 userId。' })
+        const granted = await store.grantPoints({ userId: userId || null, email: email || null, points, now: Date.now() })
+        if (!granted.ok) return send(res, 404, { ok: false, error: 'USER_NOT_FOUND', message: '没有这个会员。' })
+        return send(res, 200, {
+          ok: true, email: granted.user.email, userId: granted.user.id, grantedPoints: points,
+          balance: granted.balance, ref: granted.ref, note: body.note ? String(body.note).slice(0, 200) : null,
+        })
+      }
+      if (route === 'POST /api/member/admin/refund') {
+        if (!adminGuard(req, res)) return
+        const outTradeNo = String(body.outTradeNo || '').trim()
+        const order = outTradeNo ? await store.getOrder(outTradeNo) : null
+        if (!order) return send(res, 404, { ok: false, error: 'ORDER_NOT_FOUND', message: '没有这笔订单。' })
+        return doRefund(res, order.user_id, outTradeNo)
+      }
+
       // ---- 以下需登录 ----
       const user = await currentUser(req)
       const needLogin = () => send(res, 401, { ok: false, error: 'NOT_LOGGED_IN', message: '请先登录会员账号。' })
@@ -168,6 +252,7 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
         if (!result.ok) {
           const message = result.reason === 'insufficient_points'
             ? `积分不足（余额 ${result.balance}），请充值后再试。`
+            : result.reason === 'too_few_images' ? `批量至少选择 ${RULES.batchMinImages} 张图片，单张请用单张放大。`
             : result.reason === 'too_many_images' ? `批量单次最多 ${RULES.batchMaxImages} 张。` : '请求参数不正确。'
           return send(res, result.reason === 'insufficient_points' ? 402 : 400, { ok: false, error: result.reason.toUpperCase(), message, balance: result.balance })
         }
@@ -223,33 +308,7 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
 
       if (orderMatch && req.method === 'POST' && orderMatch[2]) {
         if (!user) return needLogin()
-        if (!ali.configured) return notConfigured(res, '支付宝支付未配置')
-        const begun = await store.beginRefund(user.id, orderMatch[1], Date.now())
-        if (!begun.ok) {
-          const message = begun.reason === 'nothing_to_refund' ? '该订单积分已使用完，没有可退金额。' : '该订单不能退款。'
-          return send(res, 400, { ok: false, error: begun.reason.toUpperCase(), message })
-        }
-        if (begun.existing) {
-          return send(res, 200, { ok: true, refund: { outRefundNo: begun.refund.out_refund_no, refundFen: Number(begun.refund.refund_fen), refundPoints: Number(begun.refund.refund_points), status: begun.refund.status }, order: publicOrder(begun.order) })
-        }
-        const result = await aliClient.refund({
-          outTradeNo: begun.order.out_trade_no, outRefundNo: begun.refund.out_refund_no,
-          refundFen: Number(begun.refund.refund_fen),
-        })
-        if (!result.ok) {
-          await store.finalizeRefund(begun.refund.out_refund_no, 'failed', Date.now())
-          console.error('alipay refund failed', result.status, result.result?.sub_code)
-          return send(res, 502, { ok: false, error: 'REFUND_FAILED', message: '支付宝退款申请失败，积分已退回账户，请稍后再试。' })
-        }
-        const status = result.result.fund_change === 'Y' ? 'success' : 'processing'
-        const finalized = await store.finalizeRefund(begun.refund.out_refund_no, status, Date.now())
-        const order = await store.getOrder(begun.order.out_trade_no)
-        return send(res, 200, {
-          ok: true,
-          refund: { outRefundNo: begun.refund.out_refund_no, refundFen: Number(begun.refund.refund_fen), refundPoints: Number(begun.refund.refund_points), status: finalized.refund.status },
-          order: publicOrder(order), balance: await store.balance(user.id, Date.now()),
-          message: `已按未使用积分退款 ${(Number(begun.refund.refund_fen) / 100).toFixed(2)} 元，原路退回支付宝。`,
-        })
+        return doRefund(res, user.id, orderMatch[1])
       }
 
       return send(res, 404, { ok: false, error: 'NOT_FOUND' })

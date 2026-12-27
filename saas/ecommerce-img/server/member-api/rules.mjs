@@ -3,7 +3,7 @@
 export const RULES = {
   signupBonus: 50, bonusDays: 30, freeTrialDays: 10,
   freeSinglePerDay: 3, freeBatchPerDay: 1, freeBatchMaxImages: 10,
-  singleCost: 2, batchCostPerImage: 1, batchMaxImages: 50,
+  singleCost: 2, batchCostPerImage: 1, batchMinImages: 5, batchMaxImages: 50,
 }
 export const RESERVATION_TTL_MS = 2 * 3600_000
 
@@ -17,6 +17,7 @@ export const inFreeTrial = (user, now = Date.now()) =>
 export function decideReserve({ user, usagesToday, kind, count, now = Date.now() }) {
   if (!['single', 'batch'].includes(kind) || !Number.isInteger(count) || count < 1) return { ok: false, reason: 'invalid_count' }
   if (kind === 'single' && count !== 1) return { ok: false, reason: 'invalid_count' }
+  if (kind === 'batch' && count < RULES.batchMinImages) return { ok: false, reason: 'too_few_images' }
   if (kind === 'batch' && count > RULES.batchMaxImages) return { ok: false, reason: 'too_many_images' }
   if (inFreeTrial(user, now)) return { ok: true, reservedPoints: 0, free: true, trial: true }
   const active = usagesToday.filter((u) =>
@@ -42,7 +43,11 @@ export function settleCharge(usage, successCount) {
 // 积分批次剩余：按时间顺序入账，消费先扣最早到期的批次（赠送分先扣），过期批次不计。
 export function remainingLots(entries, now = Date.now()) {
   const lots = []
-  const sorted = [...entries].sort((a, b) => Number(a.created_at) - Number(b.created_at))
+  // 失败退款：refund 扣分与同 ref_id 的 refund_reversal 返分互相抵消，
+  // 两条都不参与批次分配，否则返分会变成新批次、原订单批次被误扣（赠送分先扣）。
+  const reversedRefs = new Set(entries.filter((e) => e.kind === 'refund_reversal').map((e) => e.ref_id))
+  const effective = entries.filter((e) => !(['refund', 'refund_reversal'].includes(e.kind) && reversedRefs.has(e.ref_id)))
+  const sorted = [...effective].sort((a, b) => Number(a.created_at) - Number(b.created_at))
   for (const e of sorted) {
     if (e.delta > 0) {
       lots.push({ ref: e.ref_id, kind: e.kind, remaining: e.delta, expiresAt: e.expires_at ? Number(e.expires_at) : null, createdAt: Number(e.created_at) })
@@ -67,7 +72,7 @@ export const remainingByRef = (entries, ref, now = Date.now()) =>
 
 // 退款按未使用积分比例：退金额 = 订单金额 × 未用积分 / 订单积分（向下取整到分）
 export function refundQuote(order, entries, now = Date.now()) {
-  const unusedPoints = Math.min(order.points, remainingByRef(entries, order.out_trade_no, now))
+  const unusedPoints = Math.min(order.points - (order.refunded_points || 0), remainingByRef(entries, order.out_trade_no, now))
   const refundFen = unusedPoints > 0 ? Math.floor(order.amount_fen * unusedPoints / order.points) : 0
   return { unusedPoints, refundFen }
 }
