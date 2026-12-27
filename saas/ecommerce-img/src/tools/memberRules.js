@@ -11,6 +11,7 @@ export const MEMBER_RULES = {
   // 超额扣分：单张 2 分/张；批量 1 分/张，按上传数量算，单次上限 50 张
   singleCostPoints: 2,
   batchPointsPerImage: 1,
+  batchMinImages: 5,
   batchMaxImages: 50,
   rechargeYuan: 9.9,
   rechargePoints: 100,

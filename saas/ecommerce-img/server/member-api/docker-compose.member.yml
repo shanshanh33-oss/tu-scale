@@ -1,7 +1,8 @@
 # 并入现有 /opt/tuscale/www-bca6d7a/edge 的 Compose（同机腾讯云轻量）。
 # MySQL 不映射宿主机端口，只在 Compose 内网；数据卷 member-db-data 持久化，记得备份。
 # 密钥只放服务器 .env（不进仓库）：MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / RESEND_API_KEY /
-# ALIPAY_PRIVATE_KEY（应用私钥）/ ALIPAY_PUBLIC_KEY（支付宝公钥），可选 ALIPAY_RECHARGE_PLANS
+# ALIPAY_PRIVATE_KEY（应用私钥）/ ALIPAY_PUBLIC_KEY（支付宝公钥），可选 ALIPAY_RECHARGE_PLANS；
+# ADMIN_TOKEN（管理后台接口令牌，数据空间后台页用，未配置时管理接口 503）
 # 私钥/公钥也可放 edge/alipay/ 文件，只读挂载进容器
 services:
   member-db:
@@ -31,6 +32,7 @@ services:
       MYSQL_DATABASE: tu_scale_member
       RESEND_API_KEY: ${RESEND_API_KEY:?set in server .env}
       MAIL_FROM: "TU Scale <noreply@tu-scale.cn>"
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       ALIPAY_APP_ID: "2021007137661018"
       ALIPAY_PRIVATE_KEY: ${ALIPAY_PRIVATE_KEY:-}
       ALIPAY_PUBLIC_KEY: ${ALIPAY_PUBLIC_KEY:-}
