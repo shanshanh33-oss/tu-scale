@@ -78,3 +78,34 @@ export async function settleMemberUsage(reservation, successCount) {
     return null
   }
 }
+
+// 预计扣点（处理前显示）：account 为 /api/auth/me 返回；拿不到或字段不全时返回 null，
+// 前端只显示规则文字，不显示可能错误的数字。guest=true 表示未登录。
+export function estimateMemberCost(account, kind, count, { guest = false, guestUsed = 0 } = {}) {
+  const n = Number(count)
+  if (!Number.isInteger(n) || n < 1) return null
+  if (guest) {
+    if (kind === 'single') {
+      return guestUsed < GUEST_FREE_SINGLE_PER_DAY
+        ? { points: 0, text: '预计扣 0 积分（游客今日免费 1 张）' }
+        : { points: null, text: '游客今日免费 1 张已用完，登录后注册送 50 积分、10 天不限量' }
+    }
+    return { points: null, text: '批量需先登录；登录后每天首次批量免费抵扣 10 张，超出 1 积分/张，失败不扣' }
+  }
+  if (!account || account.ok !== true) return null
+  if (account.inFreeTrial) return { points: 0, text: '免费期内不限量，预计扣 0 积分' }
+  const today = account.today
+  if (!today || !Number.isFinite(today.singleFreeUsed) || !Number.isFinite(today.batchFreeUsed)) return null
+  if (kind === 'single') {
+    return today.singleFreeUsed < 3
+      ? { points: 0, text: `预计扣 0 积分（今日免费额度，还剩 ${3 - today.singleFreeUsed} 张）` }
+      : { points: 2, text: '预计扣 2 积分（今日免费单张已用完，失败不扣）' }
+  }
+  if (n < 5) return { points: null, text: '批量至少选择 5 张图片，单张请用单张放大' }
+  if (today.batchFreeUsed < 1) {
+    const deduction = Math.min(n, 10)
+    const points = n - deduction
+    return { points, text: `预计扣 ${points} 积分（免费抵扣 ${deduction} 张，超出 1 积分/张，按成功张数扣除，失败不扣）` }
+  }
+  return { points: n, text: `预计扣 ${n} 积分（今日免费批量已用，按成功张数扣除，失败不扣）` }
+}

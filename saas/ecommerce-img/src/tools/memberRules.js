@@ -8,7 +8,7 @@ export const MEMBER_RULES = {
   freeSinglePerDay: 3,
   freeBatchPerDay: 1,
   freeBatchMaxImages: 10,
-  // 超额扣分：单张 2 分/张；批量 1 分/张，按上传数量算，单次上限 50 张
+  // 超额扣分：单张 2 分/张；批量每天首次免费抵扣10张，超出1分/张按成功结算，单次上限50张
   singleCostPoints: 2,
   batchPointsPerImage: 1,
   batchMinImages: 5,

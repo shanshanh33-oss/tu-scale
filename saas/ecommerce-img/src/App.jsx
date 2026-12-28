@@ -16,6 +16,7 @@ import HistoryButton from './tools/HistoryButton'
 import ToolNavigation from './tools/ToolNavigation.jsx'
 import { runSequentialBatch } from './tools/batchQueue'
 import { reserveMemberUsage, settleMemberUsage } from './tools/memberUsage'
+import MemberCostHint from './tools/MemberCostHint.jsx'
 import { getOutputFileName, trackEvent } from './tools/shared'
 import { decodeInputImage, getInputDecodeErrorMessage, isHeicFile } from './tools/heic'
 import { createImageZipBlob } from './tools/imageZip'
@@ -3576,6 +3577,7 @@ const zipDownloadLockRef = useRef(false)
                   </div>
                 )}
 
+                {preview && <MemberCostHint kind="single" count={1} refreshKey={processing ? 'busy' : (result ? 'done' : 'idle')} />}
                 <button onClick={handleProcess}
                   disabled={!preview || processing || !!processEstimate?.blockReason ||
                     (localizedChromaMoire && !hasLocalizedMoireMask)}
@@ -3589,6 +3591,7 @@ const zipDownloadLockRef = useRef(false)
 
           {batchMode && (
             <>
+              {pendingCount > 0 && <MemberCostHint kind="batch" count={pendingCount} refreshKey={batchProcessing ? 'busy' : `${pendingCount}-${doneCount}`} />}
               <button onClick={handleBatchProcess}
                 disabled={pendingCount === 0 || batchProcessing}
                 className="w-full py-3 bg-purple-600 hover:bg-purple-700 active:bg-purple-800 disabled:bg-purple-300 text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors">

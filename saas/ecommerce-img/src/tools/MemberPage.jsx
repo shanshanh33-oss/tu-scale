@@ -15,11 +15,14 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
   const [payConfigured, setPayConfigured] = useState(false)
   const [order, setOrder] = useState(null)
   const [orders, setOrders] = useState([])
+  const [ledger, setLedger] = useState(null)
 
   const loadOrders = () => fetch('/api/member/orders').then((r) => r.json())
     .then((r) => { if (r.ok) setOrders(r.orders) }).catch(() => {})
+  const loadLedger = () => fetch('/api/member/ledger').then((r) => r.json())
+    .then((r) => { if (r.ok) setLedger(r) }).catch(() => {})
   const loadAccount = () => fetch('/api/auth/me').then((r) => r.json())
-    .then((r) => { if (r.ok) { setAccount(r); loadOrders() } else setAccount(null) })
+    .then((r) => { if (r.ok) { setAccount(r); loadOrders(); loadLedger() } else setAccount(null) })
     .catch(() => setAccount(null))
     .finally(() => setLoading(false))
 
@@ -74,7 +77,7 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
     setBusy('logout'); setNotice('')
     try {
       await fetch('/api/auth/logout', { method: 'POST' })
-      setAccount(null); setOrders([]); setOrder(null)
+      setAccount(null); setOrders([]); setOrder(null); setLedger(null)
       navigate('/login')
     } catch { setNotice('退出失败，请稍后再试。') } finally { setBusy('') }
   }
@@ -203,8 +206,8 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
                 <ul className="text-sm leading-7 text-gray-600 list-disc list-inside">
                   <li>注册送 {MEMBER_RULES.signupBonusPoints} 积分，{MEMBER_RULES.signupBonusDays} 天有效。</li>
                   <li>注册后免费期 {MEMBER_RULES.freeTrialDays} 天不限量。</li>
-                  <li>免费期到期后每天：单张放大 {MEMBER_RULES.freeSinglePerDay} 张、批量 {MEMBER_RULES.freeBatchPerDay} 次（≤{MEMBER_RULES.freeBatchMaxImages} 张）免费，失败不扣次数。</li>
-                  <li>超额扣积分：单张 {MEMBER_RULES.singleCostPoints} 分/张；批量 {MEMBER_RULES.batchPointsPerImage} 分/张，按上传数量算，单次至少 {MEMBER_RULES.batchMinImages} 张、上限 {MEMBER_RULES.batchMaxImages} 张。</li>
+                  <li>免费期到期后每天：单张放大 {MEMBER_RULES.freeSinglePerDay} 张免费，首次批量免费抵扣 {MEMBER_RULES.freeBatchMaxImages} 张，失败不扣次数。</li>
+                  <li>超额扣积分：单张 {MEMBER_RULES.singleCostPoints} 分/张；批量超出免费抵扣部分 {MEMBER_RULES.batchPointsPerImage} 分/张，后续批量全额计费，均按成功张数扣除、失败不扣；单次至少 {MEMBER_RULES.batchMinImages} 张、上限 {MEMBER_RULES.batchMaxImages} 张。</li>
                   <li>充值：{MEMBER_RULES.rechargeYuan} 元 = {MEMBER_RULES.rechargePoints} 积分，支付宝支付；充值积分长期有效、不过期，充值后原则上不退款（法律法规另有要求的除外）。</li>
                 </ul>
                 <button type="button" disabled={!!busy} onClick={deleteAccount}
@@ -213,6 +216,30 @@ export default function MemberPage({ navigate, historyEnabled = false, onOpenHis
                 </button>
               </section>
             </div>
+
+            <section className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
+              <h2 className="text-base font-bold text-gray-900">积分流水</h2>
+              <p className="text-sm text-gray-600">
+                余额 <span className="font-bold text-gray-900">{ledger?.balance ?? account.balance}</span> 积分
+                {ledger && <> · 注册赠送剩余 {ledger.bonusRemaining} 积分{ledger.bonusExpiresAt ? `，${fmtDate(ledger.bonusExpiresAt)} 到期` : ''}</>}
+              </p>
+              {ledger?.entries?.length > 0 ? (
+                <ul className="divide-y divide-gray-100 text-sm">
+                  {ledger.entries.map((e, i) => (
+                    <li key={`${e.createdAt}-${i}`} className="py-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-gray-700 font-semibold">{e.kindLabel}</span>
+                      <span className={e.delta >= 0 ? 'text-emerald-600 font-semibold' : 'text-red-600 font-semibold'}>
+                        {e.delta >= 0 ? '+' : ''}{e.delta}
+                      </span>
+                      {e.expiresAt && <span className="text-xs text-gray-400">{fmtDate(e.expiresAt)} 到期</span>}
+                      <span className="text-xs text-gray-400 ml-auto">{fmtDate(e.createdAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-gray-500">暂无积分流水。</p>
+              )}
+            </section>
           </>
         )}
       </main>
