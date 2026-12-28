@@ -32,7 +32,32 @@
 6. 验证：`curl https://www.tu-scale.cn/api/auth/health` 返回 configured:true、payConfigured:true；
    /member 用站长邮箱实测注册，收到验证码、登录后余额 50；
    充值 9.9 元跳转支付宝实测到账 100 分（积分长期有效、原则上不退款，不做退款实测）。
-7. 备份：定期 `mysqldump tu_scale_member` 存服务器外（账号账本丢了无法恢复）。
+7. 备份：见下节每日自动备份，并定期把备份拷到服务器外（账号账本丢了无法恢复）。
+
+## 数据库每日备份（服务器上执行一次装好）
+
+MySQL 容器名按 Compose 服务名 `member-db` 找（实际容器名带项目前缀，用 `docker ps --filter name=member-db` 确认）；
+密码只用容器内环境变量，不写进命令和脚本：
+
+```bash
+mkdir -p /opt/tuscale/backups
+cat > /opt/tuscale/backup-member-db.sh <<'EOS'
+#!/bin/bash
+set -e
+CID=$(docker ps -q --filter name=member-db | head -1)
+[ -n "$CID" ] || { echo "member-db container not found" >&2; exit 1; }
+OUT="/opt/tuscale/backups/tu_scale_member-$(date +%F).sql.gz"
+docker exec "$CID" sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers tu_scale_member' | gzip > "$OUT.tmp"
+mv "$OUT.tmp" "$OUT"
+find /opt/tuscale/backups -name 'tu_scale_member-*.sql.gz' -mtime +7 -delete
+EOS
+chmod +x /opt/tuscale/backup-member-db.sh
+/opt/tuscale/backup-member-db.sh && ls -lh /opt/tuscale/backups/
+# 每日凌晨 3:17 自动跑（保留最近 7 天）
+(crontab -l 2>/dev/null | grep -v backup-member-db; echo '17 3 * * * /opt/tuscale/backup-member-db.sh >> /opt/tuscale/backups/backup.log 2>&1') | crontab -
+```
+
+恢复（慎用，会覆盖现库）：`gunzip -c /opt/tuscale/backups/tu_scale_member-YYYY-MM-DD.sql.gz | docker exec -i <member-db容器> sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" tu_scale_member'`
 
 ## 注意
 - MySQL 不开放公网端口；安全组不要放行 3306/8787。

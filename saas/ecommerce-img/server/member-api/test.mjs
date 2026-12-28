@@ -75,7 +75,7 @@ test('用量规则：免费期不限量，到期后单张3张/批量1次10张免
   const threeFree = [1, 2, 3].map(() => ({ kind: 'single', status: 'confirmed', charged_points: 0, created_at: now }))
   assert.equal(decideReserve({ user: oldUser, usagesToday: threeFree, kind: 'single', count: 1, now }).reservedPoints, 2)
   assert.equal(decideReserve({ user: oldUser, usagesToday: [], kind: 'batch', count: 10, now }).reservedPoints, 0)
-  assert.equal(decideReserve({ user: oldUser, usagesToday: [], kind: 'batch', count: 20, now }).reservedPoints, 20)
+  assert.equal(decideReserve({ user: oldUser, usagesToday: [], kind: 'batch', count: 20, now }).reservedPoints, 10) // 首次抵扣10张
   assert.equal(decideReserve({ user: oldUser, usagesToday: [], kind: 'batch', count: 51, now }).reason, 'too_many_images')
   assert.equal(decideReserve({ user: oldUser, usagesToday: [], kind: 'batch', count: 4, now }).reason, 'too_few_images')
   assert.equal(decideReserve({ user: newUser, usagesToday: [], kind: 'batch', count: 4, now }).reason, 'too_few_images')
@@ -311,4 +311,151 @@ test('部分退款成功后可再退剩余，进行中退款重复调用幂等',
   assert.equal(order.refunded_fen, 990)
   assert.equal(order.status, 'refunded')
   assert.equal(await store.balance(user.id, now + 7000), 50)
+})
+
+test('待支付订单24小时自动关闭，closed后回调仍到账', async () => {
+  const store = createMemoryStore()
+  const now = Date.now()
+  const user = { id: 'u-autoclose', email: 'autoclose@example.com' }
+  await store.createUserWithBonus(user, now) // 赠送50
+  const mk = (no, created) => store.createOrder({
+    out_trade_no: no, user_id: user.id, plan_id: 'p990', amount_fen: 990, points: 100,
+    status: 'created', refunded_fen: 0, refunded_points: 0, created_at: created, updated_at: created,
+  })
+  await mk('TS-OLD', now - 25 * 3600_000)
+  await mk('TS-NEW', now - 3600_000)
+  await mk('TS-PAID-OLD', now - 25 * 3600_000)
+  await store.markOrderPaid('TS-PAID-OLD', 'trade-old', now - 24 * 3600_000)
+  const closed = await store.closeExpiredOrders(now)
+  assert.equal(closed, 1)
+  assert.equal((await store.getOrder('TS-OLD')).status, 'closed')
+  assert.equal((await store.getOrder('TS-NEW')).status, 'created')
+  assert.equal((await store.getOrder('TS-PAID-OLD')).status, 'paid')
+  // listOrders 顺带清理
+  await mk('TS-OLD2', now - 26 * 3600_000)
+  const list = await store.listOrders(user.id, now)
+  assert.equal(list.find((o) => o.out_trade_no === 'TS-OLD2').status, 'closed')
+  // closed 后支付宝回调到达：积分照常入账，不吞钱
+  const before = await store.balance(user.id, now)
+  const paid = await store.markOrderPaid('TS-OLD', 'trade-late', now)
+  assert.equal(paid.ok, true)
+  assert.equal(paid.credited, true)
+  assert.equal((await store.getOrder('TS-OLD')).status, 'paid')
+  assert.equal(await store.balance(user.id, now), before + 100)
+})
+
+test('批量后续全额预占按成功扣除，ZIP导出失败重试不重复扣分', async () => {
+  const store = createMemoryStore()
+  const now = Date.now()
+  // 注册超过10天免费期，避免不限量
+  const user = { id: 'u-batchzip', email: 'batchzip@example.com', created_at: now - 11 * 86400_000 }
+  await store.createUserWithBonus(user, now - 11 * 86400_000) // 赠送50
+  // 先用掉当天免费批量额度
+  const free = await store.reserveUsage(user, 'batch', 5, now)
+  assert.equal(free.ok, true)
+  await store.settleUsage(user.id, free.usage.id, 5, now)
+  // 免费额度已用，后续上传10张全额预占10分
+  const r = await store.reserveUsage(user, 'batch', 10, now)
+  assert.equal(r.ok, true)
+  assert.equal(r.reservedPoints, 10)
+  // 成功8张：按成功张数实际扣除8分，失败2张不扣
+  const s1 = await store.settleUsage(user.id, r.usage.id, 8, now)
+  assert.equal(s1.usage.charged_points, 8)
+  assert.equal(await store.balance(user.id, now), 42)
+  // ZIP导出失败后重试：前端下载不调用settle；即使重复settle也幂等不重复扣
+  const s2 = await store.settleUsage(user.id, r.usage.id, 8, now + 1000)
+  assert.equal(s2.alreadySettled, true)
+  assert.equal(await store.balance(user.id, now), 42)
+})
+
+test('批量首次免费抵扣10张：11张预占1、按成功结算、后续全额、预占过期额度回来', async () => {
+  const now = Date.now()
+  const mkUser = async (store, id) => {
+    const user = { id, email: `${id}@example.com`, created_at: now - 20 * 86400_000 }
+    await store.createUserWithBonus(user, now - 20 * 86400_000) // 赠送50，30天内有效
+    return user
+  }
+  // 首次11张预占1，成功11扣1；第二次20张全额预占20
+  let store = createMemoryStore(); let user = await mkUser(store, 'u-b1')
+  let r = await store.reserveUsage(user, 'batch', 11, now)
+  assert.equal(r.reservedPoints, 1); assert.equal(r.freeDeduction, 10)
+  let s = await store.settleUsage(user.id, r.usage.id, 11, now)
+  assert.equal(s.usage.charged_points, 1); assert.equal(await store.balance(user.id, now), 49)
+  r = await store.reserveUsage(user, 'batch', 20, now)
+  assert.equal(r.reservedPoints, 20); assert.equal(r.freeDeduction, 0)
+  // 首次11张成功10扣0（成功≤抵扣），且抵扣已用、后续全额
+  store = createMemoryStore(); user = await mkUser(store, 'u-b2')
+  r = await store.reserveUsage(user, 'batch', 11, now)
+  s = await store.settleUsage(user.id, r.usage.id, 10, now)
+  assert.equal(s.usage.charged_points, 0); assert.equal(await store.balance(user.id, now), 50)
+  r = await store.reserveUsage(user, 'batch', 20, now)
+  assert.equal(r.reservedPoints, 20)
+  // 首次50张预占40，成功40扣30
+  store = createMemoryStore(); user = await mkUser(store, 'u-b3')
+  await store.grantPoints({ userId: user.id, points: 100, now })
+  r = await store.reserveUsage(user, 'batch', 50, now)
+  assert.equal(r.reservedPoints, 40)
+  s = await store.settleUsage(user.id, r.usage.id, 40, now)
+  assert.equal(s.usage.charged_points, 30)
+  // 首次≤10免费，第二次全额
+  store = createMemoryStore(); user = await mkUser(store, 'u-b4')
+  r = await store.reserveUsage(user, 'batch', 8, now)
+  assert.equal(r.reservedPoints, 0); assert.equal(r.freeDeduction, 8)
+  await store.settleUsage(user.id, r.usage.id, 8, now)
+  r = await store.reserveUsage(user, 'batch', 8, now)
+  assert.equal(r.reservedPoints, 8)
+  // 预占过期未结算（>2小时）后抵扣额度回来；未过期时后续不能再抵扣
+  store = createMemoryStore(); user = await mkUser(store, 'u-b5')
+  r = await store.reserveUsage(user, 'batch', 11, now)
+  assert.equal(r.reservedPoints, 1)
+  const during = await store.reserveUsage(user, 'batch', 11, now + 60_000)
+  assert.equal(during.reservedPoints, 11)
+  const after = await store.reserveUsage(user, 'batch', 11, now + 2 * 3600_000 + 1000)
+  assert.equal(after.reservedPoints, 1); assert.equal(after.freeDeduction, 10)
+  // 首次批量全部失败释放后抵扣回来
+  store = createMemoryStore(); user = await mkUser(store, 'u-b6')
+  r = await store.reserveUsage(user, 'batch', 11, now)
+  await store.settleUsage(user.id, r.usage.id, 0, now)
+  r = await store.reserveUsage(user, 'batch', 11, now)
+  assert.equal(r.reservedPoints, 1)
+})
+
+test('积分流水接口：只返回本人、类型金额与赠送到期正确', async () => {
+  const store = createMemoryStore()
+  const now = Date.now()
+  const user = { id: 'u-ledger', email: 'ledger@example.com', created_at: now - 20 * 86400_000 }
+  await store.createUserWithBonus(user, now - 20 * 86400_000)
+  const other = { id: 'u-other', email: 'other@example.com', created_at: now }
+  await store.createUserWithBonus(other, now)
+  await store.createOrder({ out_trade_no: 'TS-LEDGER', user_id: user.id, plan_id: 'p990', amount_fen: 990, points: 100, status: 'created', created_at: now, updated_at: now })
+  await store.markOrderPaid('TS-LEDGER', 'trade-1', now)
+  await store.grantPoints({ userId: user.id, points: 7, now })
+  const r = await store.reserveUsage(user, 'batch', 11, now) // 抵扣10，扣1
+  await store.settleUsage(user.id, r.usage.id, 11, now)
+  const token = 'a'.repeat(64)
+  await store.createSession(crypto.createHash('sha256').update(token).digest('hex'), user.id, now + 86400_000, now)
+  const server = http.createServer(createHandler({ store, env: {} }))
+  await new Promise((res) => server.listen(0, res))
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`
+    let resp = await fetch(base + '/api/member/ledger')
+    assert.equal(resp.status, 401)
+    resp = await fetch(base + '/api/member/ledger', { headers: { Cookie: `tu_session=${token}` } })
+    const data = await resp.json()
+    assert.equal(data.ok, true)
+    assert.equal(data.balance, 50 + 100 + 7 - 1)
+    assert.equal(data.bonusRemaining, 49) // 赠送先扣1分
+    assert.equal(data.bonusExpiresAt, now - 20 * 86400_000 + 30 * 86400_000)
+    const kinds = data.entries.map((e) => [e.kind, e.delta, e.kindLabel])
+    assert.deepEqual(kinds, [
+      ['usage', -1, '处理扣分'],
+      ['admin_grant', 7, '管理员赠送'],
+      ['recharge', 100, '充值到账'],
+      ['signup_bonus', 50, '注册赠送'],
+    ])
+    assert.equal(data.entries[3].expiresAt, data.bonusExpiresAt)
+    // me 今日额度：首次批量抵扣已用
+    resp = await fetch(base + '/api/auth/me', { headers: { Cookie: `tu_session=${token}` } })
+    assert.equal((await resp.json()).today.batchFreeUsed, 1)
+  } finally { server.close() }
 })

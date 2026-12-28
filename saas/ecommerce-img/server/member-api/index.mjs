@@ -4,7 +4,7 @@
 import http from 'node:http'
 import crypto from 'node:crypto'
 import { createMemoryStore, createMysqlStore } from './store.mjs'
-import { RULES, inFreeTrial } from './rules.mjs'
+import { RESERVATION_TTL_MS, RULES, availablePoints, batchFreeDeduction, inFreeTrial, remainingLots } from './rules.mjs'
 import { alipayConfig, createAlipayClient, pagePayUrl, verifyNotify, yuanToFen } from './alipay.mjs'
 
 export { createMemoryStore, createMysqlStore }
@@ -179,14 +179,17 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
         if (!user) return send(res, 401, { ok: false, error: 'NOT_LOGGED_IN' })
         const now = Date.now()
         const usages = await store.usageToday(user.id, now)
-        const confirmed = usages.filter((u) => u.status === 'confirmed')
+        // 已确认+未过期预占都占用今日免费额度，与 decideReserve 口径一致（预计扣点显示用）
+        const active = usages.filter((u) => u.status === 'confirmed'
+          || (u.status === 'reserved' && now - Number(u.created_at) < RESERVATION_TTL_MS))
         return send(res, 200, {
           ok: true, email: user.email, balance: await store.balance(user.id, now),
           inFreeTrial: inFreeTrial(user, now),
           trialEndsAt: user.created_at ? Number(user.created_at) + RULES.freeTrialDays * 86400_000 : null,
           today: {
-            singleFreeUsed: confirmed.filter((u) => u.kind === 'single' && Number(u.charged_points) === 0).length,
-            batchFreeUsed: confirmed.filter((u) => u.kind === 'batch' && Number(u.charged_points) === 0).length,
+            singleFreeUsed: active.filter((u) => u.kind === 'single' && Number(u.reserved_points ?? u.charged_points ?? 0) === 0).length,
+            // 首次批量抵扣10张（哪怕预占/扣了1分）也算今日免费批量已用
+            batchFreeUsed: active.some((u) => u.kind === 'batch' && batchFreeDeduction(u) > 0) ? 1 : 0,
           },
           payConfigured: ali.configured,
         })
@@ -258,7 +261,7 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
         }
         return send(res, 200, {
           ok: true, usageId: result.usage.id, free: result.free, trial: result.trial,
-          reservedPoints: result.reservedPoints, balance: result.balance,
+          reservedPoints: result.reservedPoints, freeDeduction: result.freeDeduction || 0, balance: result.balance,
         })
       }
       if (route === 'POST /api/member/usage/settle') {
@@ -281,6 +284,28 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
         })
         const payUrl = pagePayUrl(ali, { outTradeNo, subject: `TU Scale 积分充值 ${plan.points} 分`, amountFen: plan.amountFen })
         return send(res, 200, { ok: true, order: publicOrder(order), payUrl })
+      }
+
+      // 积分流水：只查本人最近50条，含余额与注册赠送剩余/到期
+      if (route === 'GET /api/member/ledger') {
+        if (!user) return needLogin()
+        const now = Date.now()
+        const entries = await store.ledgerEntries(user.id)
+        const kindLabels = {
+          signup_bonus: '注册赠送', recharge: '充值到账', usage: '处理扣分',
+          refund: '退款扣回', refund_reversal: '退款失败返还', admin_grant: '管理员赠送',
+        }
+        const bonusLots = remainingLots(entries, now).filter((l) => l.kind === 'signup_bonus')
+        return send(res, 200, {
+          ok: true,
+          balance: availablePoints(entries, now),
+          bonusRemaining: bonusLots.reduce((sum, l) => sum + l.remaining, 0),
+          bonusExpiresAt: bonusLots.length ? Math.min(...bonusLots.map((l) => l.expiresAt).filter(Boolean)) : null,
+          entries: entries.map((e, i) => [e, i]).sort((a, b) => Number(b[0].created_at) - Number(a[0].created_at) || b[1] - a[1]).slice(0, 50).map(([e]) => ({
+            delta: Number(e.delta), kind: e.kind, kindLabel: kindLabels[e.kind] || e.kind,
+            createdAt: Number(e.created_at), expiresAt: e.expires_at ? Number(e.expires_at) : null,
+          })),
+        })
       }
 
       if (route === 'GET /api/member/orders') {

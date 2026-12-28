@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { RULES, availablePoints, dayInShanghai, decideReserve, refundQuote, settleCharge } from './rules.mjs'
+import { ORDER_TTL_MS, RULES, availablePoints, dayInShanghai, decideReserve, refundQuote, settleCharge } from './rules.mjs'
 
 const bonusEntry = (userId, now) => ({
   id: crypto.randomUUID(), user_id: userId, delta: RULES.signupBonus, kind: 'signup_bonus',
@@ -80,9 +80,16 @@ export function createMemoryStore() {
       return [...usages.values()].filter((u) => u.user_id === userId && u.day === day)
     },
 
-    async createOrder(order) { orders.set(order.out_trade_no, { ...order }); return orders.get(order.out_trade_no) },
+    async closeExpiredOrders(now = Date.now()) {
+      let closed = 0
+      for (const o of orders.values()) {
+        if (o.status === 'created' && Number(o.created_at) < now - ORDER_TTL_MS) { o.status = 'closed'; o.updated_at = now; closed++ }
+      }
+      return closed
+    },
+    async createOrder(order) { await this.closeExpiredOrders(Number(order.created_at) || Date.now()); orders.set(order.out_trade_no, { ...order }); return orders.get(order.out_trade_no) },
     async getOrder(no) { return orders.get(no) || null },
-    async listOrders(userId) { return [...orders.values()].filter((o) => o.user_id === userId).sort((a, b) => b.created_at - a.created_at).slice(0, 20) },
+    async listOrders(userId, now = Date.now()) { await this.closeExpiredOrders(now); return [...orders.values()].filter((o) => o.user_id === userId).sort((a, b) => b.created_at - a.created_at).slice(0, 20) },
     async updateOrder(no, patch) { const o = orders.get(no); if (o) Object.assign(o, patch); return o || null },
     async markOrderPaid(no, transactionId, now) {
       const order = orders.get(no)
@@ -133,6 +140,7 @@ export function createMemoryStore() {
 
     // ---- 管理后台 ----
     async adminOverview(now) {
+      await this.closeExpiredOrders(now)
       const day = dayInShanghai(now)
       const liveUsers = [...users.values()].filter((u) => !String(u.email).startsWith('deleted-'))
       const paidOrders = [...orders.values()].filter((o) => ['paid', 'partial_refunded', 'refunded'].includes(o.status))
@@ -248,13 +256,21 @@ export async function createMysqlStore(env) {
     }),
     usageToday: (userId, now) => all('SELECT * FROM usage_records WHERE user_id=? AND day=?', [userId, dayInShanghai(now)]),
 
+    async closeExpiredOrders(now = Date.now()) {
+      const [r] = await pool.query("UPDATE recharge_orders SET status='closed', updated_at=? WHERE status='created' AND created_at<?", [now, now - ORDER_TTL_MS])
+      return r.affectedRows
+    },
     async createOrder(order) {
+      await this.closeExpiredOrders(Number(order.created_at) || Date.now())
       await pool.query('INSERT INTO recharge_orders (out_trade_no,user_id,plan_id,amount_fen,points,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
         [order.out_trade_no, order.user_id, order.plan_id, order.amount_fen, order.points, order.status, order.created_at, order.updated_at])
       return this.getOrder(order.out_trade_no)
     },
     getOrder: (no) => one('SELECT * FROM recharge_orders WHERE out_trade_no=?', [no]),
-    listOrders: (userId) => all('SELECT * FROM recharge_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 20', [userId]),
+    async listOrders(userId, now = Date.now()) {
+      await this.closeExpiredOrders(now)
+      return all('SELECT * FROM recharge_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 20', [userId])
+    },
     async updateOrder(no, patch) {
       const fields = { status: 'status', transaction_id: 'transaction_id', code_url: 'code_url', paid_at: 'paid_at', updated_at: 'updated_at' }
       const sets = [], args = []
@@ -317,6 +333,7 @@ export async function createMysqlStore(env) {
 
     // ---- 管理后台 ----
     async adminOverview(now) {
+      await this.closeExpiredOrders(now)
       const dayStart = Date.parse(`${dayInShanghai(now)}T00:00:00+08:00`)
       const counts = await one(
         "SELECT COUNT(*) AS member_count, SUM(created_at>=?) AS today_new FROM users WHERE email NOT LIKE 'deleted-%'", [dayStart])
