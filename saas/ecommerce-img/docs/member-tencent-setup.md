@@ -62,3 +62,38 @@ chmod +x /opt/tuscale/backup-member-db.sh
 ## 注意
 - MySQL 不开放公网端口；安全组不要放行 3306/8787。
 - 隐私政策按腾讯云国内存储写，与实现一致后才宣传账号开通。
+
+## 逐页静态 HTML 与 nginx 配合（2026-12-28）
+
+构建产物除 `index.html` 外还有 `image-compress.html`、`product-image.html`、`pdf-tools.html`、
+`contact.html`、`member.html`、`login.html`，各页 title/description/canonical 独立（member/login 为 noindex）。
+静态站 server 块需把无后缀路由指向对应文件，未知路径保持 404，不要把未知路径跳首页：
+
+```nginx
+location = /image-compress { try_files /image-compress.html =404; }
+location = /product-image  { try_files /product-image.html =404; }
+location = /pdf-tools      { try_files /pdf-tools.html =404; }
+location = /contact        { try_files /contact.html =404; }
+location = /member         { try_files /member.html =404; }
+location = /login          { try_files /login.html =404; }
+location = /privacy        { try_files /privacy.html =404; }
+location / {
+  try_files $uri $uri/ =404;
+}
+```
+
+注意：旧的 `location = /member`、`/login` SPA 回退到 `/index.html` 的写法要换成上面对应文件；
+旧路径 301（`/format-converter`→`/image-compress`、`/pdf-extractor`→`/pdf-tools`）保持不变。
+
+## 发布流程防资源 404（每次部署必做）
+
+2026-12-28 验收发现 HTML 引用的 JS/CSS 线上 404、页面只剩标题，健康接口正常也掩盖不了。
+以后每次部署按此清单走，任一步失败不宣布发布成功：
+
+1. 用同一次构建的完整 `dist` 部署：`index.html`、全部逐页 `.html`、`assets/` 全部 JS/CSS/chunk 一起覆盖，
+   不只复制 HTML、不只传入口 JS；旧 assets 文件先保留，避免缓存旧 HTML 引用失效。
+2. 部署后跑检查脚本（逐页提取资源引用并递归查动态 chunk，验 200 + MIME，未知路径验 404）：
+   `python3 scripts/check-release.py https://www.tu-scale.cn`
+3. 脚本全绿后，再用无缓存/新访客窗口真实打开 `/`、`/image-compress`、`/product-image`、
+   `/pdf-tools`、`/contact`、`/member`，确认页面渲染、控件可点、无资源 404。
+4. 后端改动同步后确认 `/api/auth/health` 正常；前端与后端版本要在报告里写清提交号。

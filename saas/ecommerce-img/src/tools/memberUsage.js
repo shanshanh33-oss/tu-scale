@@ -61,22 +61,29 @@ export async function reserveMemberUsage(kind, count) {
   return data
 }
 
+// 结算：后端按 usageId 幂等，重复调用不重复扣分。失败返回 { ok:false, retryable:true }，
+// 界面可原样重试同一预占确认结果；成功返回实际 chargedPoints/balance 供显示。
 export async function settleMemberUsage(reservation, successCount) {
   if (reservation?.guest) {
     if (Number(successCount) >= 1) recordGuestSingleUsed()
-    return { ok: true, guest: true, guestUsedToday: guestSingleUsedToday() }
+    return { ok: true, guest: true, chargedPoints: 0, guestUsedToday: guestSingleUsedToday() }
   }
-  if (!reservation?.usageId) return null
+  if (!reservation?.usageId) return { ok: true, skipped: true, chargedPoints: 0 }
+  let response
   try {
-    const response = await fetch('/api/member/usage/settle', {
+    response = await fetch('/api/member/usage/settle', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ usageId: reservation.usageId, successCount }),
     })
-    return await response.json().catch(() => null)
   } catch {
-    return null
+    return { ok: false, retryable: true, message: '网络中断，结算结果未确认。' }
   }
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data?.ok) {
+    return { ok: false, retryable: response.status !== 404, message: data?.message || '结算确认失败。' }
+  }
+  return data
 }
 
 // 预计扣点（处理前显示）：account 为 /api/auth/me 返回；拿不到或字段不全时返回 null，

@@ -172,7 +172,7 @@ const resizeCropRect = (rect, dx, dy, ratio = null) => {
 const PAGE_META = {
   '/': {
     title: '免费图片放大与批量处理工具 - 本地处理不上传 | TU Scale',
-    description: 'TU Scale 是免费在线图片放大工具，支持单图/批量放大、裁切比例、图片清晰化和图片压缩。图片在浏览器本地处理，不上传服务器，无需登录。',
+    description: 'TU Scale 在线图片放大工具：游客每天免费放大 1 张，注册送 50 积分、10 天不限量。支持单图/批量放大、裁切比例、图片清晰化和图片压缩，浏览器本地处理，不上传服务器。',
   },
   '/image-compress': {
     title: '免费图片压缩与尺寸处理 - 批量压缩/证件照预设 | TU Scale',
@@ -196,7 +196,7 @@ const PAGE_META = {
   },
   '/member': {
     title: '会员中心 - TU Scale 批量积分与收费规则',
-    description: 'TU Scale 会员规则：注册送 50 积分，免费期后每天单张 3 张、批量 1 次免费，超额单张 2 分/张、批量 1 分/张。',
+    description: 'TU Scale 会员中心：注册送 50 积分、10 天不限量；免费期后每天单张免费 3 张、首次批量免费抵扣 10 张，超额单张 2 分/张、批量 1 分/张，失败不扣。',
   },
 }
 
@@ -381,6 +381,8 @@ const PAGE_META = {
   const [batchItems, setBatchItems] = useState([])
   const [batchProcessing, setBatchProcessing] = useState(false)
   const [zipDownloading, setZipDownloading] = useState(false)
+  const [zipError, setZipError] = useState('')
+  const [settleNotice, setSettleNotice] = useState(null) // {phase, text, reservation, successCount}
   const [batchToast, setBatchToast] = useState('')
   const [fileNameTemplate, setFileNameTemplate] = useState('{name}_{w}x{h}')
   const [preserveOriginalFileName, setPreserveOriginalFileName] = useState(false)
@@ -2266,6 +2268,39 @@ const zipDownloadLockRef = useRef(false)
     }
   }, [batchItems, batchMode, cropEnabled, cropPreset, file, historyPreferences.enabled, origDims, preview, resultDims, saveHistoryCandidate])
 
+  // 结算确认：显示实际扣分；失败可原样重试（后端按 usageId 幂等，不重复扣分）。
+  const runSettle = useCallback(async (reservation, successCount) => {
+    if (!reservation?.usageId && !reservation?.guest) return
+    setSettleNotice({ phase: 'pending', text: '正在确认结算…', reservation, successCount })
+    let result = await settleMemberUsage(reservation, successCount)
+    if (!result.ok && result.retryable) {
+      await new Promise(r => setTimeout(r, 1500))
+      result = await settleMemberUsage(reservation, successCount)
+    }
+    if (!result.ok) {
+      setSettleNotice({ phase: 'failed', text: '结算确认失败，不会重复扣分。处理结果可正常下载，可点重试确认。', reservation, successCount })
+      return
+    }
+    const charged = Number(result.chargedPoints) || 0
+    const text = result.guest
+      ? (successCount >= 1 ? '本次扣 0 积分（游客今日免费 1 张已使用）' : '处理失败，游客免费额度未计数')
+      : successCount === 0
+        ? '处理失败，未扣积分，预占已释放'
+        : charged > 0
+          ? `本次已扣 ${charged} 积分${Number.isFinite(result.balance) ? `，余额 ${result.balance} 积分` : ''}（按成功张数结算，失败不扣）`
+          : '本次扣 0 积分（免费额度/抵扣，失败不扣）'
+    setSettleNotice({ phase: 'done', text, reservation, successCount })
+  }, [])
+  const settleNoticeEl = settleNotice && (
+    <div role="status" className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${settleNotice.phase === 'failed' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-indigo-100 bg-indigo-50 text-indigo-700'}`}>
+      <span>{settleNotice.text}</span>
+      {settleNotice.phase === 'failed' && (
+        <button type="button" onClick={() => void runSettle(settleNotice.reservation, settleNotice.successCount)}
+          className="shrink-0 rounded-md bg-white border border-amber-300 px-2.5 py-1 font-medium hover:bg-amber-100">重试确认结算</button>
+      )}
+    </div>
+  )
+
   // --- 单图处理 ---
     const handleProcess = async () => {
       if (!preview || !origDims) return
@@ -2283,6 +2318,7 @@ const zipDownloadLockRef = useRef(false)
         setError(err.message)
         return
       }
+      setSettleNotice(null)
       setProcessing(true)
       const processingStartedAt = performance.now()
       trackEvent('process_start', {
@@ -2363,7 +2399,7 @@ const zipDownloadLockRef = useRef(false)
         singleExportIdRef.current = createExportId()
         setProgress(100)
         setProcessStage('完成')
-        void settleMemberUsage(memberReservation, 1)
+        void runSettle(memberReservation, 1)
         trackEvent('process_success', {
           mode: 'single',
           ai: aiUpscale,
@@ -2384,7 +2420,7 @@ const zipDownloadLockRef = useRef(false)
           mode: 'single',
         })
       } catch (err) {
-        void settleMemberUsage(memberReservation, 0)
+        void runSettle(memberReservation, 0)
         setError(getProcessErrorMessage(err))
         setProgress(0)
         setProcessStage('')
@@ -2422,6 +2458,8 @@ const zipDownloadLockRef = useRef(false)
       return
     }
     let batchSuccessCount = 0
+    setSettleNotice(null)
+    setZipError('')
     setBatchProcessing(true)
     trackEvent('batch_start', { count: pending.length, batchSize: pending.length, ai: aiUpscale, aiDetailMode, format, scale: scaleMode === 'scale' ? String(scale) : 'custom' })
       setBatchItems(prev => prev.map(it => it.status === 'pending' && it.preview && it.origDims
@@ -2523,7 +2561,7 @@ const zipDownloadLockRef = useRef(false)
       },
       })
     } finally {
-      void settleMemberUsage(memberReservation, batchSuccessCount)
+      void runSettle(memberReservation, batchSuccessCount)
       batchCancelRef.current = false
       setBatchProcessing(false)
     }
@@ -2585,9 +2623,10 @@ const zipDownloadLockRef = useRef(false)
     if (zipDownloadLockRef.current) return
     zipDownloadLockRef.current = true
     setZipDownloading(true)
+    setZipError('')
     try {
     const doneItems = batchItems.filter(it => it.status === 'done' && (it.resultBlob || it.result))
-    if (doneItems.length === 0) { alert('没有可下载的图片'); return }
+    if (doneItems.length === 0) { setZipError('没有可下载的图片。'); return }
 
     const zipBlob = await createImageZipBlob(doneItems, {
       format,
@@ -2611,7 +2650,7 @@ const zipDownloadLockRef = useRef(false)
       count: doneItems.length,
       eventId: `e_${batchExportRef.current.id}-images`,
     })
-    } catch(e) { alert('下载失败: ' + e.message) }
+    } catch(e) { setZipError(`ZIP 打包失败：${e.message}。可重试打包，或用每张图右下角按钮逐张下载，不重复扣分。`) }
     finally {
       zipDownloadLockRef.current = false
       setZipDownloading(false)
@@ -3578,6 +3617,7 @@ const zipDownloadLockRef = useRef(false)
                 )}
 
                 {preview && <MemberCostHint kind="single" count={1} refreshKey={processing ? 'busy' : (result ? 'done' : 'idle')} />}
+                {!batchMode && settleNoticeEl}
                 <button onClick={handleProcess}
                   disabled={!preview || processing || !!processEstimate?.blockReason ||
                     (localizedChromaMoire && !hasLocalizedMoireMask)}
@@ -3592,6 +3632,7 @@ const zipDownloadLockRef = useRef(false)
           {batchMode && (
             <>
               {pendingCount > 0 && <MemberCostHint kind="batch" count={pendingCount} refreshKey={batchProcessing ? 'busy' : `${pendingCount}-${doneCount}`} />}
+              {settleNoticeEl}
               <button onClick={handleBatchProcess}
                 disabled={pendingCount === 0 || batchProcessing}
                 className="w-full py-3 bg-purple-600 hover:bg-purple-700 active:bg-purple-800 disabled:bg-purple-300 text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors">
@@ -3740,9 +3781,11 @@ const zipDownloadLockRef = useRef(false)
               <button onClick={downloadAllAsZip} disabled={zipDownloading}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 disabled:cursor-wait disabled:opacity-60 transition-colors text-xs font-medium">
                 {zipDownloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />}
-                {zipDownloading ? '正在打包 ZIP' : '全部下载 (ZIP)'}
+                {zipDownloading ? '正在打包 ZIP' : zipError ? '重试打包 ZIP' : '全部下载 (ZIP)'}
               </button>
             </div>
+            {zipError && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">{zipError}</p>}
+            <p className="text-xs text-gray-500">也可逐张下载：点每张图右下角的下载按钮，不重复扣分。</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
               {batchItems.filter(it => it.status === 'done').map((item) => (
                 <div key={item.id} className="bg-gray-50 rounded-xl border border-green-200 overflow-hidden group">
@@ -3750,8 +3793,8 @@ const zipDownloadLockRef = useRef(false)
                     <img src={batchPreviews[item.id] || item.preview} alt={item.file.name} className="w-full h-full object-cover" />
                     <button onClick={() => downloadSingleResult(item)}
                       aria-label={`下载 ${item.file.name}`}
-                      className="absolute bottom-2 right-2 w-8 h-8 bg-white/90 hover:bg-white shadow-sm border border-gray-200 rounded-lg flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity text-indigo-600 hover:text-indigo-700">
-                      <Download className="w-4 h-4" />
+                      className="absolute bottom-2 right-2 h-8 px-2 bg-white/95 hover:bg-white shadow-sm border border-gray-200 rounded-lg flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700">
+                      <Download className="w-4 h-4" />逐张下载
                     </button>
                   </div>
                   <div className="p-2">

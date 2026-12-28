@@ -61,7 +61,7 @@ export function createMemoryStore() {
     async settleUsage(userId, usageId, successCount, now) {
       const usage = usages.get(usageId)
       if (!usage || usage.user_id !== userId) return { ok: false, reason: 'not_found' }
-      if (usage.status !== 'reserved') return { ok: true, usage, alreadySettled: true }
+      if (usage.status !== 'reserved') return { ok: true, usage, alreadySettled: true, balance: availablePoints(entriesOf(userId), now) }
       const success = Math.max(0, Math.min(Number(successCount) || 0, usage.image_count))
       usage.success_count = success
       usage.settled_at = now
@@ -243,7 +243,7 @@ export async function createMysqlStore(env) {
       await lockUser(conn, userId)
       const usage = await one('SELECT * FROM usage_records WHERE id=? AND user_id=? FOR UPDATE', [usageId, userId], conn)
       if (!usage) return { ok: false, reason: 'not_found' }
-      if (usage.status !== 'reserved') return { ok: true, usage, alreadySettled: true }
+      if (usage.status !== 'reserved') return { ok: true, usage, alreadySettled: true, balance: availablePoints(await entriesOf(userId, conn), now) }
       const success = Math.max(0, Math.min(Number(successCount) || 0, usage.image_count))
       const charged = success === 0 ? 0 : settleCharge(usage, success)
       const status = success === 0 ? 'released' : 'confirmed'

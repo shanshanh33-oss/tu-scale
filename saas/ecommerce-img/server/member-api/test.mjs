@@ -63,7 +63,7 @@ test('缺发信配置明确503', async () => {
 })
 
 import crypto from 'node:crypto'
-import { decideReserve, refundQuote } from './rules.mjs'
+import { availablePoints, decideReserve, refundQuote, remainingByRef } from './rules.mjs'
 import { alipayConfig, pagePayUrl, signContent, verifyNotify } from './alipay.mjs'
 
 test('用量规则：免费期不限量，到期后单张3张/批量1次10张免费，超额2分/1分', () => {
@@ -111,6 +111,48 @@ test('已部分退款50后再次退款最多退剩余50', () => {
     { delta: -50, kind: 'refund', ref_id: 'RF1', expires_at: null, created_at: now - 1000 },
   ]
   assert.deepEqual(refundQuote({ out_trade_no: 'TS1', amount_fen: 990, points: 100, refunded_points: 50 }, entries, now), { unusedPoints: 50, refundFen: 495 })
+})
+
+test('积分账本过期：消费只扣消费时点尚有效的批次', () => {
+  const day = 86400_000
+  const t = Date.UTC(2026, 0, 1)
+  const gift = { delta: 50, kind: 'signup_bonus', ref_id: 'gift', expires_at: t + 30 * day, created_at: t }
+  const paid = { delta: 100, kind: 'recharge', ref_id: 'TS1', expires_at: null, created_at: t + 31 * day }
+  // 验收报告复现：赠送过期后充值、消费，余额应 90 不是 100
+  const after = [gift, paid, { delta: -10, kind: 'usage', ref_id: 'u1', expires_at: null, created_at: t + 32 * day }]
+  assert.equal(availablePoints(after, t + 33 * day), 90)
+  assert.equal(remainingByRef(after, 'TS1', t + 33 * day), 90)
+  assert.deepEqual(refundQuote({ out_trade_no: 'TS1', amount_fen: 990, points: 100 }, after, t + 33 * day), { unusedPoints: 90, refundFen: 891 })
+  // 到期前消费：赠送先扣，过期后只剩充值
+  const before = [gift, { ...paid, created_at: t + day }, { delta: -10, kind: 'usage', ref_id: 'u1', expires_at: null, created_at: t + 29 * day }]
+  assert.equal(availablePoints(before, t + 29 * day), 140)
+  assert.equal(availablePoints(before, t + 31 * day), 100)
+  // 恰好到期时点消费：赠送已失效，扣充值
+  const exact = [gift, { ...paid, created_at: t + day }, { delta: -10, kind: 'usage', ref_id: 'u1', expires_at: null, created_at: t + 30 * day }]
+  assert.equal(availablePoints(exact, t + 30 * day), 90)
+  // 跨多批次：赠送50（未过期）+充值100，消费80 → 赠送扣完、充值剩70
+  const cross = [gift, { ...paid, created_at: t + day }, { delta: -80, kind: 'usage', ref_id: 'u1', expires_at: null, created_at: t + 2 * day }]
+  assert.equal(availablePoints(cross, t + 3 * day), 70)
+  assert.equal(remainingByRef(cross, 'TS1', t + 3 * day), 70)
+  // 两批赠送不同到期：先扣最早到期；第一批过期后消费只扣第二批与充值
+  const twoGifts = [
+    { delta: 20, kind: 'signup_bonus', ref_id: 'g1', expires_at: t + 10 * day, created_at: t },
+    { delta: 20, kind: 'admin_grant', ref_id: 'g2', expires_at: t + 40 * day, created_at: t + day },
+    { ...paid, created_at: t + 2 * day },
+    { delta: -15, kind: 'usage', ref_id: 'u1', expires_at: null, created_at: t + 20 * day },
+  ]
+  assert.equal(availablePoints(twoGifts, t + 21 * day), 105) // g1过期作废，g2剩5+充值100
+  // 充值长期有效：一年后仍可用
+  assert.equal(availablePoints([paid], t + 365 * day), 100)
+  // 退款撤销抵消保留：赠送过期后失败退款不影响充值剩余
+  const reversed = [gift, paid,
+    { delta: -100, kind: 'refund', ref_id: 'RF1', expires_at: null, created_at: t + 32 * day },
+    { delta: 100, kind: 'refund_reversal', ref_id: 'RF1', expires_at: null, created_at: t + 33 * day }]
+  assert.equal(availablePoints(reversed, t + 34 * day), 100)
+  assert.deepEqual(refundQuote({ out_trade_no: 'TS1', amount_fen: 990, points: 100 }, reversed, t + 34 * day), { unusedPoints: 100, refundFen: 990 })
+  // 成功退款发生在赠送过期后：扣充值批次，剩余正确
+  const refunded = [gift, paid, { delta: -40, kind: 'refund', ref_id: 'RF1', expires_at: null, created_at: t + 32 * day }]
+  assert.equal(availablePoints(refunded, t + 33 * day), 60)
 })
 
 const aliKeys = () => {
