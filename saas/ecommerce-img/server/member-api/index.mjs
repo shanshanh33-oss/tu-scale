@@ -268,7 +268,7 @@ export function createHandler({ store, env = process.env, fetchFn = fetch }) {
         if (!user) return needLogin()
         const result = await store.settleUsage(user.id, String(body.usageId || ''), Number(body.successCount), Date.now())
         if (!result.ok) return send(res, 404, { ok: false, error: 'USAGE_NOT_FOUND' })
-        return send(res, 200, { ok: true, status: result.usage.status, chargedPoints: Number(result.usage.charged_points), balance: result.balance })
+        return send(res, 200, { ok: true, status: result.usage.status, chargedPoints: Number(result.usage.charged_points), balance: result.balance, alreadySettled: Boolean(result.alreadySettled) })
       }
 
       // 支付宝电脑网站支付充值：下单返回收银台跳转 URL

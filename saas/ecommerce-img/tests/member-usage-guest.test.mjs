@@ -32,3 +32,20 @@ test('游客单张免费1张：成功计数、用完提示注册、失败不计�
   // 批量未登录仍拦截
   await assert.rejects(() => reserveMemberUsage('batch', 5), /批量放大需要先登录/)
 })
+
+test('结算失败可重试确认，成功返回实际扣分', async () => {
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls += 1
+    if (calls === 1) throw new Error('network down')
+    return { status: 200, ok: true, json: async () => ({ ok: true, status: 'confirmed', chargedPoints: 3, balance: 47, alreadySettled: calls > 2 }) }
+  }
+  const reservation = { usageId: 'u-settle-1' }
+  const failed = await settleMemberUsage(reservation, 13)
+  assert.equal(failed.ok, false)
+  assert.equal(failed.retryable, true)
+  const retried = await settleMemberUsage(reservation, 13)
+  assert.equal(retried.ok, true)
+  assert.equal(retried.chargedPoints, 3)
+  assert.equal(retried.balance, 47)
+})

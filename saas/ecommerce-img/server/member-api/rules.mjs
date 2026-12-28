@@ -53,7 +53,8 @@ export function settleCharge(usage, successCount) {
   return Math.max(0, success - batchFreeDeduction(usage)) * RULES.batchCostPerImage
 }
 
-// 积分批次剩余：按时间顺序入账，消费先扣最早到期的批次（赠送分先扣），过期批次不计。
+// 积分批次剩余：按时间顺序入账；每笔消费只扣消费时点尚有效的批次，优先最早到期（赠送分先扣）。
+// 已过期批次不能抵扣之后发生的消费（否则赠送过期后充值消费会被误扣到赠送批次，余额虚高）。
 export function remainingLots(entries, now = Date.now()) {
   const lots = []
   // 失败退款：refund 扣分与同 ref_id 的 refund_reversal 返分互相抵消，
@@ -66,7 +67,8 @@ export function remainingLots(entries, now = Date.now()) {
       lots.push({ ref: e.ref_id, kind: e.kind, remaining: e.delta, expiresAt: e.expires_at ? Number(e.expires_at) : null, createdAt: Number(e.created_at) })
     } else if (e.delta < 0) {
       let toConsume = -e.delta
-      const order = lots.filter((l) => l.remaining > 0)
+      const consumedAt = Number(e.created_at)
+      const order = lots.filter((l) => l.remaining > 0 && !(l.expiresAt && l.expiresAt <= consumedAt))
         .sort((a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity) || a.createdAt - b.createdAt)
       for (const lot of order) {
         if (toConsume <= 0) break
